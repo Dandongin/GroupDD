@@ -1003,29 +1003,36 @@ function isRestaurantNote(specialNote){
 // ===== 특이사항 중첩 드롭다운 UI =====
 let _spnOpenPanel = null;
 
-function spnLabel(r){
+function spnLabel(r, origin){
   const parts = [];
+  if (origin === 'K') parts.push('🇰🇷한국');
+  if (origin === 'C') parts.push('🇨🇳중국');
   if (r.lounge) parts.push('🎤' + ({ROUND:'왕복', ONEWAY:'편도', RETURN:'리턴'}[r.lounge]));
   if (r.restaurant) parts.push('®️식당' + ({ROUND:'왕복', ONEWAY:'편도', RETURN:'리턴'}[r.restaurant]));
   if (r.riding) parts.push('🚴라이딩');
   return parts.length ? parts.join(' ') : '특이사항';
 }
 
-function buildSpecialNoteHTML(specialNote){
+function buildSpecialNoteHTML(specialNote, origin){
   const r = parseSpecialNote(specialNote);
   const val = buildSpecialNote(r);
+  const org = (origin === 'K' || origin === 'C') ? origin : '';
   const G = (group, icon, name) => {
     const cur = r[group];
     const O = (v, t) => `<div class="spn-opt ${cur===v?'sel':''}" data-group="${group}" data-val="${v}" onclick="spnPickGroup(this)">${t}</div>`;
     return `<div class="spn-item ${cur?'on open':''}" data-group="${group}" onclick="spnToggleSub(this)"><span>${icon} ${name}</span><span class="spn-arrow">▶</span></div>
       <div class="spn-sub ${cur?'':'hidden'}">${O('ROUND','왕복')}${O('ONEWAY','편도')}${O('RETURN','리턴')}</div>`;
   };
-  return `<div class="spn-wrap" data-value="${esc(val)}">
-    <button type="button" class="spn-btn ${val?'has-val':''}" onclick="spnToggle(this)">${spnLabel(r)}</button>
+  const OO = (v, t) => `<div class="spn-opt ${org===v?'sel':''}" data-origin-val="${v}" onclick="spnPickOrigin(this)">${t}</div>`;
+  return `<div class="spn-wrap" data-value="${esc(val)}" data-origin="${org}">
+    <input type="hidden" class="teamOrigin" value="${org}">
+    <button type="button" class="spn-btn ${(val||org)?'has-val':''}" onclick="spnToggle(this)">${spnLabel(r, org)}</button>
     <div class="spn-panel hidden">
       ${G('lounge','🎤','라운지')}
       ${G('restaurant','®️','식당')}
       <div class="spn-opt ${r.riding?'sel':''}" data-key="riding" onclick="spnToggleCheck(this)">🚴 라이딩 왕복</div>
+      <div class="spn-item spn-origin-head ${org?'on open':''}" onclick="spnToggleSub(this)" title="한국 출발 편도 중국 단체처럼 요일과 다른 경우 직접 지정"><span>🌏 단체 국적</span><span class="spn-arrow">▶</span></div>
+      <div class="spn-sub ${org?'':'hidden'}">${OO('K','🇰🇷 한국 단체')}${OO('C','🇨🇳 중국 단체')}</div>
     </div>
   </div>`;
 }
@@ -1075,8 +1082,11 @@ function spnToggleSub(head){
 function spnRefresh(wrap){
   const r = parseSpecialNote(wrap.dataset.value);
   const btn = wrap.querySelector('.spn-btn');
-  btn.textContent = spnLabel(r);
-  btn.classList.toggle('has-val', !!wrap.dataset.value);
+  const org = wrap.dataset.origin || '';
+  btn.textContent = spnLabel(r, org);
+  btn.classList.toggle('has-val', !!(wrap.dataset.value || org));
+  wrap.querySelectorAll('[data-origin-val]').forEach(el => el.classList.toggle('sel', el.dataset.originVal === org));
+  wrap.querySelectorAll('.spn-origin-head').forEach(el => el.classList.toggle('on', !!org));
   wrap.querySelectorAll('[data-group][data-val]').forEach(el => el.classList.toggle('sel', el.dataset.val === r[el.dataset.group]));
   wrap.querySelectorAll('.spn-item[data-group]').forEach(el => el.classList.toggle('on', !!r[el.dataset.group]));
   wrap.querySelectorAll('[data-key]').forEach(el => el.classList.toggle('sel', !!r[el.dataset.key]));
@@ -1088,6 +1098,15 @@ function spnPickGroup(opt){
   const g = opt.dataset.group;
   r[g] = (r[g] === opt.dataset.val) ? '' : opt.dataset.val;
   wrap.dataset.value = buildSpecialNote(r);
+  spnRefresh(wrap);
+}
+
+function spnPickOrigin(opt){
+  const wrap = opt.closest('.spn-wrap');
+  const v = opt.dataset.originVal;
+  wrap.dataset.origin = (wrap.dataset.origin === v) ? '' : v;
+  const inp = wrap.querySelector('.teamOrigin');
+  if (inp) inp.value = wrap.dataset.origin;
   spnRefresh(wrap);
 }
 
@@ -2728,6 +2747,8 @@ function normalizeMonthlyDefaults(raw){
 }
 
 function getMonthlyDefault(dateStr){
+  // 토요일은 여객이 없는 날이므로 일반 여객 0명
+  if(dateStr && new Date(dateStr).getDay() === 6) return { g6: 0, g4: 0 };
   const month = parseInt(String(dateStr || "").substring(5, 7), 10);
   return monthlyDefaults[month] || { g6: 70, g4: 30 };
 }
@@ -2926,11 +2947,6 @@ function addTeam(name="", pattern="ROUND", nights="", price="", memo="", isSplit
       <input type="text" class="teamPrice" placeholder="금액" value="${esc(price)}" style="max-width:90px;">
 
       ${buildSpecialNoteHTML(specialNote)}
-      <select class="teamOrigin" style="width:auto; max-width:130px;" title="한국 출발 편도 중국 단체처럼 요일과 다른 경우 직접 지정">
-        <option value="" ${!("")?'selected':''}>단체 국적</option>
-        <option value="K" ${("")==='K'?'selected':''}>🇰🇷 한국 단체</option>
-        <option value="C" ${("")==='C'?'selected':''}>🇨🇳 중국 단체</option>
-      </select>
 
       <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer; margin:0; font-weight:bold; color:#1769aa;">
         <input type="checkbox" class="splitRoomCheck" onchange="toggleRoomSplitUI('${teamId}')" ${isSplitRoom?'checked':''}> 입/출국 분리
@@ -2961,11 +2977,14 @@ function addTeam(name="", pattern="ROUND", nights="", price="", memo="", isSplit
   document.getElementById("teamsContainer").appendChild(teamDiv);
   refreshTeamCreatedLabel(teamDiv);
   
+  // 화(2)·목(4)·일(0) 출발 단체는 기본 4인실, 그 외는 6인실
+  const _dowDef = selectedDate ? new Date(selectedDate).getDay() : -1;
+  const defaultRoomKey = (_dowDef === 2 || _dowDef === 4 || _dowDef === 0) ? "4" : "6";
   if(!isSplitRoom) {
-    addRoomTypeToTeam(teamId, "roomTypesContainer", "6", "");
+    addRoomTypeToTeam(teamId, "roomTypesContainer", defaultRoomKey, "");
   } else {
-    addRoomTypeToTeam(teamId, "outRoomTypesContainer", "6", "");
-    addRoomTypeToTeam(teamId, "inRoomTypesContainer", "6", "");
+    addRoomTypeToTeam(teamId, "outRoomTypesContainer", defaultRoomKey, "");
+    addRoomTypeToTeam(teamId, "inRoomTypesContainer", defaultRoomKey, "");
   }
 }
 
@@ -3054,12 +3073,7 @@ function restoreTeamUI(teamData){
       
       <input type="text" class="teamPrice" placeholder="금액" value="${esc(teamData.price||'')}" style="max-width:90px;">
 
-      ${buildSpecialNoteHTML(specialNote)}
-      <select class="teamOrigin" style="width:auto; max-width:130px;" title="한국 출발 편도 중국 단체처럼 요일과 다른 경우 직접 지정">
-        <option value="" ${!(teamData.origin)?'selected':''}>단체 국적</option>
-        <option value="K" ${(teamData.origin)==='K'?'selected':''}>🇰🇷 한국 단체</option>
-        <option value="C" ${(teamData.origin)==='C'?'selected':''}>🇨🇳 중국 단체</option>
-      </select>
+      ${buildSpecialNoteHTML(specialNote, teamData.origin)}
 
       <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer; margin:0; font-weight:bold; color:#1769aa;">
         <input type="checkbox" class="splitRoomCheck" onchange="toggleRoomSplitUI('${teamId}')" ${isSplit?'checked':''}> 입/출국 객실 분리
