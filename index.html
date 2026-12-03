@@ -1003,17 +1003,18 @@ function isRestaurantNote(specialNote){
 // ===== 특이사항 중첩 드롭다운 UI =====
 let _spnOpenPanel = null;
 
-function spnLabel(r, origin){
+function spnLabel(r, origin, split){
   const parts = [];
   if (origin === 'K') parts.push('🇰🇷한국');
   if (origin === 'C') parts.push('🇨🇳중국');
   if (r.lounge) parts.push('🎤' + ({ROUND:'왕복', ONEWAY:'편도', RETURN:'리턴'}[r.lounge]));
   if (r.restaurant) parts.push('®️식당' + ({ROUND:'왕복', ONEWAY:'편도', RETURN:'리턴'}[r.restaurant]));
   if (r.riding) parts.push('🚴라이딩');
+  if (split) parts.push('🔀입/출국분리');
   return parts.length ? parts.join(' ') : '특이사항';
 }
 
-function buildSpecialNoteHTML(specialNote, origin){
+function buildSpecialNoteHTML(specialNote, origin, isSplit){
   const r = parseSpecialNote(specialNote);
   const val = buildSpecialNote(r);
   const org = (origin === 'K' || origin === 'C') ? origin : '';
@@ -1026,11 +1027,13 @@ function buildSpecialNoteHTML(specialNote, origin){
   const OO = (v, t) => `<div class="spn-opt ${org===v?'sel':''}" data-origin-val="${v}" onclick="spnPickOrigin(this)">${t}</div>`;
   return `<div class="spn-wrap" data-value="${esc(val)}" data-origin="${org}">
     <input type="hidden" class="teamOrigin" value="${org}">
-    <button type="button" class="spn-btn ${(val||org)?'has-val':''}" onclick="spnToggle(this)">${spnLabel(r, org)}</button>
+    <input type="checkbox" class="splitRoomCheck" style="display:none;" ${isSplit?'checked':''}>
+    <button type="button" class="spn-btn ${(val||org||isSplit)?'has-val':''}" onclick="spnToggle(this)">${spnLabel(r, org, !!isSplit)}</button>
     <div class="spn-panel hidden">
       ${G('lounge','🎤','라운지')}
       ${G('restaurant','®️','식당')}
       <div class="spn-opt ${r.riding?'sel':''}" data-key="riding" onclick="spnToggleCheck(this)">🚴 라이딩 왕복</div>
+      <div class="spn-opt ${isSplit?'sel':''}" data-split="1" onclick="spnToggleSplit(this)">🔀 입/출국 객실 분리</div>
       <div class="spn-item spn-origin-head ${org?'on open':''}" onclick="spnToggleSub(this)" title="한국 출발 편도 중국 단체처럼 요일과 다른 경우 직접 지정"><span>🌏 단체 국적</span><span class="spn-arrow">▶</span></div>
       <div class="spn-sub ${org?'':'hidden'}">${OO('K','🇰🇷 한국 단체')}${OO('C','🇨🇳 중국 단체')}</div>
     </div>
@@ -1083,8 +1086,11 @@ function spnRefresh(wrap){
   const r = parseSpecialNote(wrap.dataset.value);
   const btn = wrap.querySelector('.spn-btn');
   const org = wrap.dataset.origin || '';
-  btn.textContent = spnLabel(r, org);
-  btn.classList.toggle('has-val', !!(wrap.dataset.value || org));
+  const splitChk = wrap.querySelector('.splitRoomCheck');
+  const split = !!(splitChk && splitChk.checked);
+  btn.textContent = spnLabel(r, org, split);
+  btn.classList.toggle('has-val', !!(wrap.dataset.value || org || split));
+  wrap.querySelectorAll('[data-split]').forEach(el => el.classList.toggle('sel', split));
   wrap.querySelectorAll('[data-origin-val]').forEach(el => el.classList.toggle('sel', el.dataset.originVal === org));
   wrap.querySelectorAll('.spn-origin-head').forEach(el => el.classList.toggle('on', !!org));
   wrap.querySelectorAll('[data-group][data-val]').forEach(el => el.classList.toggle('sel', el.dataset.val === r[el.dataset.group]));
@@ -1098,6 +1104,15 @@ function spnPickGroup(opt){
   const g = opt.dataset.group;
   r[g] = (r[g] === opt.dataset.val) ? '' : opt.dataset.val;
   wrap.dataset.value = buildSpecialNote(r);
+  spnRefresh(wrap);
+}
+
+function spnToggleSplit(opt){
+  const wrap = opt.closest('.spn-wrap');
+  const chk = wrap.querySelector('.splitRoomCheck');
+  chk.checked = !chk.checked;
+  const card = wrap.closest('.team-card');
+  if (card) toggleRoomSplitUI(card.id);
   spnRefresh(wrap);
 }
 
@@ -2946,11 +2961,7 @@ function addTeam(name="", pattern="ROUND", nights="", price="", memo="", isSplit
       
       <input type="text" class="teamPrice" placeholder="금액" value="${esc(price)}" style="max-width:90px;">
 
-      ${buildSpecialNoteHTML(specialNote)}
-
-      <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer; margin:0; font-weight:bold; color:#1769aa;">
-        <input type="checkbox" class="splitRoomCheck" onchange="toggleRoomSplitUI('${teamId}')" ${isSplitRoom?'checked':''}> 입/출국 분리
-      </label>
+      ${buildSpecialNoteHTML(specialNote, '', isSplitRoom)}
 
       <button class="danger" type="button" onclick="document.getElementById('${teamId}').remove()" style="margin-left:auto;">삭제</button>
     </div>
@@ -3073,11 +3084,7 @@ function restoreTeamUI(teamData){
       
       <input type="text" class="teamPrice" placeholder="금액" value="${esc(teamData.price||'')}" style="max-width:90px;">
 
-      ${buildSpecialNoteHTML(specialNote, teamData.origin)}
-
-      <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer; margin:0; font-weight:bold; color:#1769aa;">
-        <input type="checkbox" class="splitRoomCheck" onchange="toggleRoomSplitUI('${teamId}')" ${isSplit?'checked':''}> 입/출국 객실 분리
-      </label>
+      ${buildSpecialNoteHTML(specialNote, teamData.origin, isSplit)}
 
       <button class="danger" type="button" onclick="document.getElementById('${teamId}').remove()" style="margin-left:auto;">삭제</button>
     </div>
