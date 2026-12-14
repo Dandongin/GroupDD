@@ -1,10 +1,10 @@
 {
-  "syncedAt": "2026-12-14T01:56:12.536Z",
-  "lastFullAt": "2026-12-13T10:10:28.795Z",
+  "syncedAt": "2026-12-14T16:39:50.704Z",
+  "lastFullAt": "2026-12-14T16:39:50.704Z",
   "counts": {
     "settings": 1,
     "notice": 0,
-    "schedules": 234,
+    "schedules": 241,
     "custom_events": 60
   }
 }
