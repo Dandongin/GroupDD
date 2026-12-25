@@ -552,6 +552,7 @@ button.tm-btn:hover{background:#fff6b8;}
       <button type="button" style="background:#1769aa; color:white; padding:9px 15px; font-size:13px;" onclick="toggleStatsMenu(event)">📊 통계 ▾</button>
       <div class="stats-dropdown-content">
         <button type="button" onclick="showMonthlyStats()">📅 당월 단체 요약</button>
+        <button type="button" onclick="showNightsStats()">🌙 3박4일·5박6일 인원</button>
         <button type="button" onclick="showLoungeStats()">🎤 라운지 당월</button>
         <button type="button" onclick="showRidingMonthlyStats()">🚴 라이딩 당월</button>
         <button type="button" onclick="showRidingStats()">🚴 라이딩 월별</button>
@@ -1724,6 +1725,74 @@ function showMonthlyStats() {
   }).catch(e => {
     console.error(e);
     openStatsModal(`${month}월 단체 (편도 기준)`, "<div style='color:red; text-align:center;'>데이터를 불러오는 도중 오류가 발생했습니다.</div>");
+  });
+}
+
+/* ===== 박수 패턴 통계: 한국/중국 3박4일·5박6일 (왕복 단체, 출발일 기준 편도 인원) ===== */
+let nightsStatsMonth = null;
+
+function computeNightsStats(docs, year, month){
+  const prefix = `${year}-${String(month).padStart(2,'0')}`;
+  const blank = () => ({ n3:{p:0,t:0}, n5:{p:0,t:0}, etc:{p:0,t:0} });
+  const res = { K: blank(), C: blank() };
+  docs.forEach(doc => {
+    const regDate = doc.id;
+    if (!regDate.startsWith(prefix)) return;
+    (doc.data().teams || []).forEach(t => {
+      const row = res[getTeamOrigin(t, regDate)];
+      if (!row) return;
+      const people = t.isSplitRoom
+        ? (t.outAllocations || []).reduce((s,a) => s + (parseInt(a.people,10) || 0), 0)
+        : (parseInt(t.totalPeople,10) || 0);
+      const nights = parseInt(t.nights || getDefaultNightsByDate(regDate), 10);
+      // 편도 단체는 박수 패턴이 없으므로 '그 외'로 집계
+      const round = normalizePattern(t.pattern) === 'ROUND';
+      const cell = row[round && nights === 3 ? 'n3' : round && nights === 5 ? 'n5' : 'etc'];
+      cell.p += people;
+      cell.t++;
+    });
+  });
+  return res;
+}
+
+function buildNightsStatsHtml(res){
+  const keys = ['n3','n5','etc'];
+  const td = 'border:1px solid #d5dde8; padding:9px 6px; text-align:center;';
+  const cell = c => `<td style="${td}"><b>${c.p.toLocaleString()}명</b><br><span style="font-size:12px; color:#666;">${c.t}팀</span></td>`;
+  const add = (a,b) => ({ p:a.p+b.p, t:a.t+b.t });
+  const line = (label, color, row) => `<tr><th style="${td} color:${color};">${label}</th>${keys.map(k => cell(row[k])).join('')}${cell(keys.reduce((s,k) => add(s,row[k]), {p:0,t:0}))}</tr>`;
+  const sum = {};
+  keys.forEach(k => sum[k] = add(res.K[k], res.C[k]));
+  return `
+    <div style="display:flex; justify-content:center; align-items:center; gap:14px; margin-bottom:10px;">
+      <button type="button" class="secondary" onclick="showNightsStats(-1)">◀</button>
+      <b style="font-size:16px;">${nightsStatsMonth.getFullYear()}년 ${nightsStatsMonth.getMonth()+1}월</b>
+      <button type="button" class="secondary" onclick="showNightsStats(1)">▶</button>
+    </div>
+    <table style="width:100%; border-collapse:collapse; font-size:14px; color:#17324d;">
+      <thead><tr style="background:#f1f5f9;">${['국적','3박4일','5박6일','그 외','합계'].map(h => `<th style="${td}">${h}</th>`).join('')}</tr></thead>
+      <tbody>${line('한국','#1769aa',res.K)}${line('중국','#d32f2f',res.C)}${line('합계','#17324d',sum)}</tbody>
+    </table>
+    <div style="margin-top:8px; font-size:12px; color:#666;">출발일 기준 편도 인원입니다. '그 외'는 다른 박수와 편도 단체입니다.</div>`;
+}
+
+function showNightsStats(delta){
+  if (!db) { alert("데이터베이스 연결이 없습니다."); return; }
+  if (!delta) {
+    const cur = calendar ? calendar.view.currentStart : new Date();
+    nightsStatsMonth = new Date(cur.getFullYear(), cur.getMonth(), 1);
+  } else {
+    nightsStatsMonth = new Date(nightsStatsMonth.getFullYear(), nightsStatsMonth.getMonth() + delta, 1);
+  }
+  const target = nightsStatsMonth;
+  const title = "🌙 박수별 인원 (편도 기준)";
+  openStatsModal(title, "<div style='text-align:center; padding:20px;'>통계 데이터를 불러오는 중...</div>");
+  db.collection("schedules").get().then(snap => {
+    if (target !== nightsStatsMonth) return;
+    openStatsModal(title, buildNightsStatsHtml(computeNightsStats(snap, target.getFullYear(), target.getMonth() + 1)));
+  }).catch(e => {
+    console.error(e);
+    openStatsModal(title, "<div style='color:red; text-align:center;'>통계 조회 중 오류가 발생했습니다.</div>");
   });
 }
 
