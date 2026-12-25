@@ -551,7 +551,8 @@ button.tm-btn:hover{background:#fff6b8;}
     <div class="stats-dropdown" id="statsDropdown">
       <button type="button" style="background:#1769aa; color:white; padding:9px 15px; font-size:13px;" onclick="toggleStatsMenu(event)">📊 통계 ▾</button>
       <div class="stats-dropdown-content">
-        <button type="button" onclick="showMonthlyStats()">📅 단체 요약 </button>
+        <button type="button" onclick="showMonthlyStats()">📅 단체 요약 (연간·월별)</button>
+        <button type="button" onclick="showNightsStats()">🌙 3박4일·4박5일·5박6일 인원</button>
         <button type="button" onclick="showLoungeStats()">🎤 라운지 당월</button>
         <button type="button" onclick="showRidingMonthlyStats()">🚴 라이딩 당월</button>
         <button type="button" onclick="showRidingStats()">🚴 라이딩 월별</button>
@@ -559,7 +560,6 @@ button.tm-btn:hover{background:#fff6b8;}
         <button type="button" onclick="triggerMonthlyExcelDownload()">🟩 월 통계 엑셀</button>
         <button type="button" onclick="downloadMonthlyStatsImageDirect('zh')">🖼️ 月 统计 中文</button>
         <button type="button" onclick="triggerMonthlyExcelDownload('zh')">🟩 月 统计 Excel</button>
-        <button type="button" onclick="showNightsStats()">🌙 몇 박 며칠 </button>
         <button type="button" onclick="showCostSumStats()">💰 Cost Sum</button>
         <button type="button" onclick="showNameVerifierModal()">🔍 명단 검증기</button>
         <button type="button" onclick="triggerStatsOrganizeExcelDownload()">📗 수대리 작업용</button>
@@ -1734,7 +1734,7 @@ let nightsStatsYear = null;
 function computeNightsStats(docs, year, month){ // month 생략 시 연간 합계
   const prefix = month ? `${year}-${String(month).padStart(2,'0')}` : `${year}-`;
   const blank = () => ({ n3:{p:0,t:0}, n4:{p:0,t:0}, n5:{p:0,t:0}, etc:{p:0,t:0} });
-  const res = { K: blank(), C: blank() };
+  const res = { K: blank(), C: blank(), etcList: [] };
   docs.forEach(doc => {
     const regDate = doc.id;
     if (!regDate.startsWith(prefix)) return;
@@ -1750,9 +1750,42 @@ function computeNightsStats(docs, year, month){ // month 생략 시 연간 합�
       const cell = row[round && nights === 3 ? 'n3' : round && nights === 4 ? 'n4' : round && nights === 5 ? 'n5' : 'etc'];
       cell.p += people;
       cell.t++;
+      if (cell === row.etc) {
+        const pat = normalizePattern(t.pattern);
+        const reason = pat === 'ROUND' ? `왕복 ${nights}박` : pat === 'ONEWAY_OUT' ? '편도' : `패턴 ${pat}`;
+        res.etcList.push({ date: regDate, origin: getTeamOrigin(t, regDate), name: t.name || '', people, reason });
+      }
     });
   });
   return res;
+}
+
+function buildEtcDetailHtml(list){
+  if (!list.length) return '';
+  const td = 'border:1px solid #d5dde8; padding:5px 4px; text-align:center;';
+  const country = o => o === 'K' ? '한국' : '중국';
+  const groups = {};
+  list.forEach(x => {
+    const key = `${country(x.origin)} · ${x.reason}`;
+    const g = groups[key] || (groups[key] = { p:0, t:0 });
+    g.p += x.people;
+    g.t++;
+  });
+  const summary = Object.keys(groups).sort().map(k => `<div>${esc(k)}: <b>${groups[k].p.toLocaleString()}명</b> (${groups[k].t}팀)</div>`).join('');
+  const rows = [...list].sort((a,b) => a.origin.localeCompare(b.origin) || a.date.localeCompare(b.date))
+    .map(x => `<tr>${[country(x.origin), x.date, esc(x.name), `${x.people.toLocaleString()}명`, esc(x.reason)].map(v => `<td style="${td}">${v}</td>`).join('')}</tr>`).join('');
+  return `
+    <div class="etc-detail" style="margin-top:14px; font-size:13px;">
+      <div style="font-weight:bold; margin-bottom:4px;">'그 외' 내역</div>
+      ${summary}
+      <details style="margin-top:6px;">
+        <summary style="cursor:pointer;">단체별 목록 보기 (${list.length}팀)</summary>
+        <table style="width:100%; border-collapse:collapse; font-size:12px; margin-top:6px;">
+          <thead><tr style="background:#f1f5f9;">${['국적','출발일','단체명','인원','사유'].map(h => `<th style="${td}">${h}</th>`).join('')}</tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </details>
+    </div>`;
 }
 
 function buildNightsStatsHtml(docs, year){
@@ -1792,7 +1825,8 @@ function buildNightsStatsHtml(docs, year){
         </thead>
         <tbody>${months}${totalRow}</tbody>
       </table>
-      <div style="margin-top:8px; font-size:12px; color:#666;">출발일 기준 편도 인원이며, 예정 단체도 포함입니다. </div>
+      <div style="margin-top:8px; font-size:12px; color:#666;">출발일 기준 편도 인원이며, 등록된 예정 단체도 포함됩니다. '그 외'는 다른 박수와 편도 단체입니다.</div>
+      ${buildEtcDetailHtml(res.etcList)}
     </div>`;
 }
 
@@ -1829,6 +1863,7 @@ function downloadStatsTableImage(title, fileName){
   const body = src.cloneNode(true);
   body.style.maxHeight = "none";
   body.style.overflow = "visible";
+  body.querySelectorAll(".etc-detail").forEach(e => e.remove());
   body.querySelectorAll("button").forEach(b => b.parentElement.remove());
   box.appendChild(body);
   document.body.appendChild(box);
