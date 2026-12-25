@@ -552,6 +552,7 @@ button.tm-btn:hover{background:#fff6b8;}
       <button type="button" style="background:#1769aa; color:white; padding:9px 15px; font-size:13px;" onclick="toggleStatsMenu(event)">📊 통계 ▾</button>
       <div class="stats-dropdown-content">
         <button type="button" onclick="showMonthlyStats()">📅 단체 요약 (연간·월별)</button>
+        <button type="button" onclick="showNightsStats()">🌙 3박4일·4박5일·5박6일 인원</button>
         <button type="button" onclick="showLoungeStats()">🎤 라운지 당월</button>
         <button type="button" onclick="showRidingMonthlyStats()">🚴 라이딩 당월</button>
         <button type="button" onclick="showRidingStats()">🚴 라이딩 월별</button>
@@ -559,7 +560,6 @@ button.tm-btn:hover{background:#fff6b8;}
         <button type="button" onclick="triggerMonthlyExcelDownload()">🟩 월 통계 엑셀</button>
         <button type="button" onclick="downloadMonthlyStatsImageDirect('zh')">🖼️ 月 统计 中文</button>
         <button type="button" onclick="triggerMonthlyExcelDownload('zh')">🟩 月 统计 Excel</button>
-        <button type="button" onclick="showNightsStats()">🌙 몇 박 며칠 </button>
         <button type="button" onclick="showCostSumStats()">💰 Cost Sum</button>
         <button type="button" onclick="showNameVerifierModal()">🔍 명단 검증기</button>
         <button type="button" onclick="triggerStatsOrganizeExcelDownload()">📗 수대리 작업용</button>
@@ -1721,7 +1721,7 @@ function showMonthlyStats(delta) {
   openStatsModal(title, "<div style='text-align:center; padding:20px;'>통계 데이터를 불러오는 중...</div>");
   db.collection("schedules").get().then(snap => {
     if (year !== summaryStatsYear) return;
-    openStatsModal(title, buildYearSummaryHtml(snap, year));
+    openStatsModal(title, buildYearSummaryHtml(snap, year), statsImageButton(`${year}년 단체 요약 (편도 기준)`, `단체_요약_${year}년`));
   }).catch(e => {
     console.error(e);
     openStatsModal(title, "<div style='color:red; text-align:center;'>데이터를 불러오는 도중 오류가 발생했습니다.</div>");
@@ -1733,7 +1733,7 @@ let nightsStatsYear = null;
 
 function computeNightsStats(docs, year, month){ // month 생략 시 연간 합계
   const prefix = month ? `${year}-${String(month).padStart(2,'0')}` : `${year}-`;
-  const blank = () => ({ n3:{p:0,t:0}, n5:{p:0,t:0}, etc:{p:0,t:0} });
+  const blank = () => ({ n3:{p:0,t:0}, n4:{p:0,t:0}, n5:{p:0,t:0}, etc:{p:0,t:0} });
   const res = { K: blank(), C: blank() };
   docs.forEach(doc => {
     const regDate = doc.id;
@@ -1747,7 +1747,7 @@ function computeNightsStats(docs, year, month){ // month 생략 시 연간 합�
       const nights = parseInt(t.nights || getDefaultNightsByDate(regDate), 10);
       // 편도 단체는 박수 패턴이 없으므로 '그 외'로 집계
       const round = normalizePattern(t.pattern) === 'ROUND';
-      const cell = row[round && nights === 3 ? 'n3' : round && nights === 5 ? 'n5' : 'etc'];
+      const cell = row[round && nights === 3 ? 'n3' : round && nights === 4 ? 'n4' : round && nights === 5 ? 'n5' : 'etc'];
       cell.p += people;
       cell.t++;
     });
@@ -1757,7 +1757,7 @@ function computeNightsStats(docs, year, month){ // month 생략 시 연간 합�
 
 function buildNightsStatsHtml(docs, year){
   const res = computeNightsStats(docs, year);
-  const keys = ['n3','n5','etc'];
+  const keys = ['n3','n4','n5','etc'];
   const td = 'border:1px solid #d5dde8; padding:7px 4px; text-align:center;';
   const num = n => n.toLocaleString();
   const cell = c => `<td style="${td}"><b>${num(c.p)}명</b><br><span style="font-size:12px; color:#666;">${c.t}팀</span></td>`;
@@ -1766,7 +1766,7 @@ function buildNightsStatsHtml(docs, year){
   const sum = {};
   keys.forEach(k => sum[k] = add(res.K[k], res.C[k]));
   const table = 'width:100%; border-collapse:collapse; font-size:13px; color:#17324d;';
-  const cols = [['K','n3'],['K','n5'],['C','n3'],['C','n5']];
+  const cols = [['K','n3'],['K','n4'],['K','n5'],['C','n3'],['C','n4'],['C','n5']];
   let months = '';
   for (let m = 1; m <= 12; m++) {
     const r = computeNightsStats(docs, year, m);
@@ -1781,14 +1781,14 @@ function buildNightsStatsHtml(docs, year){
         <button type="button" class="secondary" onclick="showNightsStats(1)">▶</button>
       </div>
       <table style="${table}">
-        <thead><tr style="background:#f1f5f9;">${['국적','3박4일','5박6일','그 외','합계'].map(h => `<th style="${td}">${h}</th>`).join('')}</tr></thead>
+        <thead><tr style="background:#f1f5f9;">${['국적','3박4일','4박5일','5박6일','그 외','합계'].map(h => `<th style="${td}">${h}</th>`).join('')}</tr></thead>
         <tbody>${line('한국','#1769aa',res.K)}${line('중국','#d32f2f',res.C)}${line('합계','#17324d',sum)}</tbody>
       </table>
       <div style="font-weight:bold; margin:16px 0 6px;">월별 인원 (명)</div>
       <table style="${table}">
         <thead style="background:#f1f5f9;">
-          <tr><th style="${td}" rowspan="2">월</th><th style="${td} color:#1769aa;" colspan="2">한국</th><th style="${td} color:#d32f2f;" colspan="2">중국</th></tr>
-          <tr>${['3박4일','5박6일','3박4일','5박6일'].map(h => `<th style="${td}">${h}</th>`).join('')}</tr>
+          <tr><th style="${td}" rowspan="2">월</th><th style="${td} color:#1769aa;" colspan="3">한국</th><th style="${td} color:#d32f2f;" colspan="3">중국</th></tr>
+          <tr>${['3박4일','4박5일','5박6일','3박4일','4박5일','5박6일'].map(h => `<th style="${td}">${h}</th>`).join('')}</tr>
         </thead>
         <tbody>${months}${totalRow}</tbody>
       </table>
@@ -1805,11 +1805,42 @@ function showNightsStats(delta){
   openStatsModal(title, "<div style='text-align:center; padding:20px;'>통계 데이터를 불러오는 중...</div>");
   db.collection("schedules").get().then(snap => {
     if (year !== nightsStatsYear) return;
-    openStatsModal(title, buildNightsStatsHtml(snap, year));
+    openStatsModal(title, buildNightsStatsHtml(snap, year), statsImageButton(`${year}년 박수별 인원 (편도 기준)`, `박수별_인원_${year}년`));
   }).catch(e => {
     console.error(e);
     openStatsModal(title, "<div style='color:red; text-align:center;'>통계 조회 중 오류가 발생했습니다.</div>");
   });
+}
+
+// 단체 요약 / 박수별 인원 팝업 → 이미지(PNG) 다운로드
+function statsImageButton(title, fileName){
+  return `<button class="success" onclick="downloadStatsTableImage('${title}','${fileName}')" style="margin-right:auto;">📸 이미지 다운로드</button>`;
+}
+
+function downloadStatsTableImage(title, fileName){
+  const src = document.querySelector("#modalContent > div");
+  if (!src) return;
+  // 화면 밖에 복사본을 만들어 스크롤에 가려진 부분까지 전부 캡처
+  const box = document.createElement("div");
+  box.style.cssText = "position:fixed; left:-10000px; top:0; width:760px; padding:24px; background:#fff; color:#17324d;";
+  const now = new Date();
+  box.innerHTML = `<div style="font-size:20px; font-weight:bold; text-align:center;">${title}</div>
+    <div style="font-size:12px; color:#666; text-align:right; margin:6px 0;">${now.getMonth()+1}/${now.getDate()} 기준</div>`;
+  const body = src.cloneNode(true);
+  body.style.maxHeight = "none";
+  body.style.overflow = "visible";
+  body.querySelectorAll("button").forEach(b => b.parentElement.remove());
+  box.appendChild(body);
+  document.body.appendChild(box);
+  html2canvas(box, { scale: 2, backgroundColor: "#ffffff" }).then(canvas => {
+    const link = document.createElement("a");
+    link.download = `${fileName}.png`;
+    link.href = canvas.toDataURL("image/png");
+    link.click();
+  }).catch(e => {
+    console.error(e);
+    alert("이미지를 만드는 중 오류가 발생했습니다.");
+  }).finally(() => box.remove());
 }
 
 function showRidingStats() {
