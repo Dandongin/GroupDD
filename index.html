@@ -551,7 +551,7 @@ button.tm-btn:hover{background:#fff6b8;}
     <div class="stats-dropdown" id="statsDropdown">
       <button type="button" style="background:#1769aa; color:white; padding:9px 15px; font-size:13px;" onclick="toggleStatsMenu(event)">📊 통계 ▾</button>
       <div class="stats-dropdown-content">
-        <button type="button" onclick="showMonthlyStats()">📅 당월 단체 요약</button>
+        <button type="button" onclick="showMonthlyStats()">📅 단체 요약 (연간·월별)</button>
         <button type="button" onclick="showNightsStats()">🌙 3박4일·5박6일 인원</button>
         <button type="button" onclick="showLoungeStats()">🎤 라운지 당월</button>
         <button type="button" onclick="showRidingMonthlyStats()">🚴 라이딩 당월</button>
@@ -1673,66 +1673,66 @@ function downloadCostSumImage() {
   });
 }
 
-function showMonthlyStats() {
+// 단체 요약: 연간 총합계(맨 위) + 1~12월 월별 (출발일 기준 편도 인원)
+let summaryStatsYear = null;
+
+function buildYearSummaryHtml(docs, year){
+  const months = Array.from({length:12}, () => ({ K:{p:0,t:0}, C:{p:0,t:0} }));
+  docs.forEach(doc => {
+    const regDate = doc.id;
+    if (!regDate.startsWith(`${year}-`)) return;
+    const month = months[parseInt(regDate.substring(5,7), 10) - 1];
+    if (!month) return;
+    (doc.data().teams || []).forEach(t => {
+      const cell = month[getTeamOrigin(t, regDate)];
+      if (!cell) return;
+      cell.p += parseInt(t.totalPeople || 0, 10);
+      cell.t++;
+    });
+  });
+  const total = { K:{p:0,t:0}, C:{p:0,t:0} };
+  months.forEach(m => ['K','C'].forEach(o => { total[o].p += m[o].p; total[o].t += m[o].t; }));
+  const td = 'border:1px solid #d5dde8; padding:7px 4px; text-align:center;';
+  const row = (label, r, extra) => `<tr style="${extra || ''}"><th style="${td}">${label}</th>`
+    + [r.K, r.C, { p:r.K.p+r.C.p, t:r.K.t+r.C.t }].map(c => `<td style="${td}"><b>${c.p.toLocaleString()}명</b> <span style="font-size:11px; color:#666;">(${c.t}팀)</span></td>`).join('') + '</tr>';
+  return `
+    <div style="max-height:65vh; overflow:auto;">
+      <div style="display:flex; justify-content:center; align-items:center; gap:14px; margin-bottom:10px;">
+        <button type="button" class="secondary" onclick="showMonthlyStats(-1)">◀</button>
+        <b style="font-size:16px;">${year}년</b>
+        <button type="button" class="secondary" onclick="showMonthlyStats(1)">▶</button>
+      </div>
+      <table style="width:100%; border-collapse:collapse; font-size:13px; color:#17324d;">
+        <thead><tr style="background:#f1f5f9;"><th style="${td}">구분</th><th style="${td} color:#1769aa;">한국</th><th style="${td} color:#d32f2f;">중국</th><th style="${td}">한국+중국</th></tr></thead>
+        <tbody>${row('총 합계', total, 'background:#e8f5e9; font-size:14px;')}${months.map((m,i) => row(`${i+1}월`, m)).join('')}</tbody>
+      </table>
+    </div>`;
+}
+
+function showMonthlyStats(delta) {
   if (!db) {
     alert("데이터베이스 연결이 없습니다.");
     return;
   }
-
-  const currentDate = calendar ? calendar.view.currentStart : new Date();
-  const year = currentDate.getFullYear();
-  const month = currentDate.getMonth() + 1;
-  const mm = String(month).padStart(2, '0');
-
-  openStatsModal(`${month}월 단체 통계`, "<div style='text-align:center; padding:20px;'>통계 데이터를 불러오는 중...</div>");
-
-  db.collection("schedules").get().then(querySnapshot => {
-    let krPeople = 0, krGroupCount = 0;
-    let cnPeople = 0, cnGroupCount = 0;
-
-    querySnapshot.forEach(doc => {
-      const regDate = doc.id;
-      if (regDate.startsWith(`${year}-${mm}`)) {
-        const data = doc.data();
-        if (data.teams && data.teams.length > 0) {
-          const dow = new Date(regDate).getDay();
-
-          data.teams.forEach(t => {
-            const people = parseInt(t.totalPeople || 0, 10);
-            const _o = getTeamOrigin(t, regDate);
-            if (_o === "K") {
-              krPeople += people;
-              krGroupCount++;
-            } else if (_o === "C") {
-              cnPeople += people;
-              cnGroupCount++;
-            }
-          });
-        }
-      }
-    });
-
-    const totalPeople = krPeople + cnPeople;
-
-    const summaryHtml = `
-      <div style="background:#f8fafc; padding:24px 20px; border-radius:8px; border:1px solid #e2e8f0; text-align:center; font-size:16px; color:#17324d; line-height:1.8;">
-        ${month}월 한단 ${krPeople.toLocaleString()}명 + 중단 ${cnPeople.toLocaleString()}명<br>
-        = <b style="color:#2e7d32; font-size:20px;">총 ${totalPeople.toLocaleString()}명</b> (${krGroupCount}팀 / ${cnGroupCount}팀)
-      </div>
-    `;
-
-    openStatsModal(`${month}월 단체 (편도 기준)`, summaryHtml);
+  if (!delta) summaryStatsYear = (calendar ? calendar.view.currentStart : new Date()).getFullYear();
+  else summaryStatsYear += delta;
+  const year = summaryStatsYear;
+  const title = "📅 단체 요약 (편도 기준)";
+  openStatsModal(title, "<div style='text-align:center; padding:20px;'>통계 데이터를 불러오는 중...</div>");
+  db.collection("schedules").get().then(snap => {
+    if (year !== summaryStatsYear) return;
+    openStatsModal(title, buildYearSummaryHtml(snap, year));
   }).catch(e => {
     console.error(e);
-    openStatsModal(`${month}월 단체 (편도 기준)`, "<div style='color:red; text-align:center;'>데이터를 불러오는 도중 오류가 발생했습니다.</div>");
+    openStatsModal(title, "<div style='color:red; text-align:center;'>데이터를 불러오는 도중 오류가 발생했습니다.</div>");
   });
 }
 
 /* ===== 박수 패턴 통계: 한국/중국 3박4일·5박6일 (왕복 단체, 출발일 기준 편도 인원) ===== */
-let nightsStatsMonth = null;
+let nightsStatsYear = null;
 
-function computeNightsStats(docs, year, month){
-  const prefix = `${year}-${String(month).padStart(2,'0')}`;
+function computeNightsStats(docs, year, month){ // month 생략 시 연간 합계
+  const prefix = month ? `${year}-${String(month).padStart(2,'0')}` : `${year}-`;
   const blank = () => ({ n3:{p:0,t:0}, n5:{p:0,t:0}, etc:{p:0,t:0} });
   const res = { K: blank(), C: blank() };
   docs.forEach(doc => {
@@ -1755,41 +1755,57 @@ function computeNightsStats(docs, year, month){
   return res;
 }
 
-function buildNightsStatsHtml(res){
+function buildNightsStatsHtml(docs, year){
+  const res = computeNightsStats(docs, year);
   const keys = ['n3','n5','etc'];
-  const td = 'border:1px solid #d5dde8; padding:9px 6px; text-align:center;';
-  const cell = c => `<td style="${td}"><b>${c.p.toLocaleString()}명</b><br><span style="font-size:12px; color:#666;">${c.t}팀</span></td>`;
+  const td = 'border:1px solid #d5dde8; padding:7px 4px; text-align:center;';
+  const num = n => n.toLocaleString();
+  const cell = c => `<td style="${td}"><b>${num(c.p)}명</b><br><span style="font-size:12px; color:#666;">${c.t}팀</span></td>`;
   const add = (a,b) => ({ p:a.p+b.p, t:a.t+b.t });
   const line = (label, color, row) => `<tr><th style="${td} color:${color};">${label}</th>${keys.map(k => cell(row[k])).join('')}${cell(keys.reduce((s,k) => add(s,row[k]), {p:0,t:0}))}</tr>`;
   const sum = {};
   keys.forEach(k => sum[k] = add(res.K[k], res.C[k]));
+  const table = 'width:100%; border-collapse:collapse; font-size:13px; color:#17324d;';
+  const cols = [['K','n3'],['K','n5'],['C','n3'],['C','n5']];
+  let months = '';
+  for (let m = 1; m <= 12; m++) {
+    const r = computeNightsStats(docs, year, m);
+    months += `<tr><th style="${td}">${m}월</th>${cols.map(([o,k]) => `<td style="${td}">${num(r[o][k].p)}</td>`).join('')}</tr>`;
+  }
+  const totalRow = `<tr style="background:#f1f5f9; font-weight:bold;"><th style="${td}">합계</th>${cols.map(([o,k]) => `<td style="${td}">${num(res[o][k].p)}</td>`).join('')}</tr>`;
   return `
-    <div style="display:flex; justify-content:center; align-items:center; gap:14px; margin-bottom:10px;">
-      <button type="button" class="secondary" onclick="showNightsStats(-1)">◀</button>
-      <b style="font-size:16px;">${nightsStatsMonth.getFullYear()}년 ${nightsStatsMonth.getMonth()+1}월</b>
-      <button type="button" class="secondary" onclick="showNightsStats(1)">▶</button>
-    </div>
-    <table style="width:100%; border-collapse:collapse; font-size:14px; color:#17324d;">
-      <thead><tr style="background:#f1f5f9;">${['국적','3박4일','5박6일','그 외','합계'].map(h => `<th style="${td}">${h}</th>`).join('')}</tr></thead>
-      <tbody>${line('한국','#1769aa',res.K)}${line('중국','#d32f2f',res.C)}${line('합계','#17324d',sum)}</tbody>
-    </table>
-    <div style="margin-top:8px; font-size:12px; color:#666;">출발일 기준 편도 인원입니다. '그 외'는 다른 박수와 편도 단체입니다.</div>`;
+    <div style="max-height:65vh; overflow:auto;">
+      <div style="display:flex; justify-content:center; align-items:center; gap:14px; margin-bottom:10px;">
+        <button type="button" class="secondary" onclick="showNightsStats(-1)">◀</button>
+        <b style="font-size:16px;">${year}년 총합계</b>
+        <button type="button" class="secondary" onclick="showNightsStats(1)">▶</button>
+      </div>
+      <table style="${table}">
+        <thead><tr style="background:#f1f5f9;">${['국적','3박4일','5박6일','그 외','합계'].map(h => `<th style="${td}">${h}</th>`).join('')}</tr></thead>
+        <tbody>${line('한국','#1769aa',res.K)}${line('중국','#d32f2f',res.C)}${line('합계','#17324d',sum)}</tbody>
+      </table>
+      <div style="font-weight:bold; margin:16px 0 6px;">월별 인원 (명)</div>
+      <table style="${table}">
+        <thead style="background:#f1f5f9;">
+          <tr><th style="${td}" rowspan="2">월</th><th style="${td} color:#1769aa;" colspan="2">한국</th><th style="${td} color:#d32f2f;" colspan="2">중국</th></tr>
+          <tr>${['3박4일','5박6일','3박4일','5박6일'].map(h => `<th style="${td}">${h}</th>`).join('')}</tr>
+        </thead>
+        <tbody>${months}${totalRow}</tbody>
+      </table>
+      <div style="margin-top:8px; font-size:12px; color:#666;">출발일 기준 편도 인원이며, 등록된 예정 단체도 포함됩니다. '그 외'는 다른 박수와 편도 단체입니다.</div>
+    </div>`;
 }
 
 function showNightsStats(delta){
   if (!db) { alert("데이터베이스 연결이 없습니다."); return; }
-  if (!delta) {
-    const cur = calendar ? calendar.view.currentStart : new Date();
-    nightsStatsMonth = new Date(cur.getFullYear(), cur.getMonth(), 1);
-  } else {
-    nightsStatsMonth = new Date(nightsStatsMonth.getFullYear(), nightsStatsMonth.getMonth() + delta, 1);
-  }
-  const target = nightsStatsMonth;
+  if (!delta) nightsStatsYear = (calendar ? calendar.view.currentStart : new Date()).getFullYear();
+  else nightsStatsYear += delta;
+  const year = nightsStatsYear;
   const title = "🌙 박수별 인원 (편도 기준)";
   openStatsModal(title, "<div style='text-align:center; padding:20px;'>통계 데이터를 불러오는 중...</div>");
   db.collection("schedules").get().then(snap => {
-    if (target !== nightsStatsMonth) return;
-    openStatsModal(title, buildNightsStatsHtml(computeNightsStats(snap, target.getFullYear(), target.getMonth() + 1)));
+    if (year !== nightsStatsYear) return;
+    openStatsModal(title, buildNightsStatsHtml(snap, year));
   }).catch(e => {
     console.error(e);
     openStatsModal(title, "<div style='color:red; text-align:center;'>통계 조회 중 오류가 발생했습니다.</div>");
