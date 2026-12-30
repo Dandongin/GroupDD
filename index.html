@@ -3927,16 +3927,29 @@ function buildExcelFromData(data, options){
     aoa.push(["", "총 합계", outSum, "", "총 합계", inSum]);
     rowLineCounts.push(1);
 
-    const noteRowIdx = 3 + maxRows;
+    // IN + OUT 합산 행
+    const grand = statsGrandTotals(data);
+    const grandRowIdx = 3 + maxRows;
+    aoa.push([`IN + OUT 총 합산 인원   한국 ${grand.k}  중국 ${grand.c}`, "", "", "", "", grand.total]);
+    rowLineCounts.push(1);
+
+    const noteRowIdx = 4 + maxRows;
     aoa.push(["* 위 예약상황은 모객 중이므로 인원이 많이 변동될 수 있습니다.", "", "", "", "", ""]);
     rowLineCounts.push(1);
+    const missing = statsMissingNote(grand, false);
+    if (missing) {
+      aoa.push([missing, "", "", "", "", ""]);
+      rowLineCounts.push(1);
+    }
 
     const ws = XLSX.utils.aoa_to_sheet(aoa);
 
     ws['!merges'] = [
       { s: { r: 0, c: 0 }, e: { r: 0, c: 5 } },
+      { s: { r: grandRowIdx, c: 0 }, e: { r: grandRowIdx, c: 4 } },
       { s: { r: noteRowIdx, c: 0 }, e: { r: noteRowIdx, c: 5 } }
     ];
+    if (missing) ws['!merges'].push({ s: { r: noteRowIdx + 1, c: 0 }, e: { r: noteRowIdx + 1, c: 5 } });
 
     ws['!cols'] = [
       { wch: 13 }, { wch: 45 }, { wch: 10 },
@@ -3954,9 +3967,9 @@ function buildExcelFromData(data, options){
           ws[addr].s = titleStyle;
         } else if (r === 1) {
           ws[addr].s = headerStyle;
-        } else if (r === totalRowIdx) {
+        } else if (r === totalRowIdx || r === grandRowIdx) {
           ws[addr].s = totalStyle;
-        } else if (r === noteRowIdx) {
+        } else if (r >= noteRowIdx) {
           ws[addr].s = noteStyle;
         } else {
           ws[addr].s = (c === 1 || c === 4) ? leftStyle : centerStyle;
@@ -4001,6 +4014,29 @@ function statsDisplayName(g, i, isZh){
     nm = /^(.*)( \d+명)$/.test(nm) ? nm.replace(/^(.*)( \d+명)$/, "$1" + tag + "$2") : nm + tag;
   }
   return isZh ? nm.replace(/(\d+)명$/, "$1人") : nm;
+}
+
+// [월 통계 이미지/엑셀] IN+OUT 합산 인원 (표에 표시되는 날짜 기준)
+function statsGrandTotals(data){
+  const t = { total: 0, k: 0, c: 0 };
+  data.leftDates.concat(data.rightDates).forEach(d => {
+    const g = data.outGroups[d];
+    if (!g) return;
+    t.total += g.total;
+    (g.counts || []).forEach((p, i) => {
+      const o = (g.origins || [])[i];
+      if (o === "K") t.k += p; else if (o === "C") t.c += p;
+    });
+  });
+  return t;
+}
+
+// 해당 월 표에 한국/중국 단체가 전혀 없을 때 하단에 넣을 문장 (둘 다 있으면 빈 문자열)
+function statsMissingNote(t, isZh){
+  if (t.k > 0 && t.c > 0) return "";
+  if (t.k > 0) return isZh ? "* 未包含中国团体" : "* 중국 단체 미반영";
+  if (t.c > 0) return isZh ? "* 未包含韩国团体" : "* 한국 단체 미반영";
+  return isZh ? "* 未包含韩国、中国团体" : "* 한국·중국 단체 미반영";
 }
 
 function buildMonthlyRichWorkbook(data, lang){
@@ -4162,14 +4198,35 @@ function buildMonthlyRichWorkbook(data, lang){
   ws.getCell(totalRow, 6).value = inSum;
   setHeight(totalRow, 1);
 
+  // IN + OUT 합산 행
+  const grand = statsGrandTotals(data);
+  const grandRow = totalRow + 1;
+  styleRow(grandRow, { font: { bold: true, size: 12 }, fill: "FFFFE699" });
+  ws.mergeCells(grandRow, 1, grandRow, nc - 1);
+  const grandCell = sumRich(grand.k, grand.c);
+  grandCell.richText[0].text = isZh ? "IN + OUT 合计人数" : "IN + OUT 총 합산 인원";
+  ws.getCell(grandRow, 1).value = grandCell;
+  ws.getCell(grandRow, nc).value = grand.total;
+  ws.getRow(grandRow).height = 21;
+
   // 안내 문구 행
-  const noteRow = totalRow + 1;
+  const noteRow = grandRow + 1;
   styleRow(noteRow, { font: { bold: true, size: 11, color: { argb: "FFD32F2F" } } });
   ws.mergeCells(noteRow, 1, noteRow, nc);
   ws.getCell(noteRow, 1).value = isZh
     ? "* 以上预订情况仍在招募中，人数可能会有较大变动。"
     : "* 위 예약상황은 모객 중이므로 인원이 많이 변동될 수 있습니다.";
   setHeight(noteRow, 1);
+
+  // 한국/중국 단체가 아예 없는 달: 미반영 문구 행
+  const missing = statsMissingNote(grand, isZh);
+  if (missing) {
+    const missRow = noteRow + 1;
+    styleRow(missRow, { font: { bold: true, size: 11, color: { argb: "FFD32F2F" } } });
+    ws.mergeCells(missRow, 1, missRow, nc);
+    ws.getCell(missRow, 1).value = missing;
+    setHeight(missRow, 1);
+  }
 
   return wb;
 }
@@ -4385,6 +4442,14 @@ function buildStatsTableHtmlKC(data, lang){
     <td class="a4-col-total">${inSum}</td>
   </tr>`;
 
+  // IN + OUT 합산 행
+  const grand = statsGrandTotals(data);
+  const missing = statsMissingNote(grand, isZh);
+  rows += `<tr style="font-weight:bold; background:#ffe699; font-size:13px;">
+    <td colspan="5" style="text-align:center;">${isZh ? "IN + OUT 合计人数" : "IN + OUT 총 합산 인원"} ${badgeHtml("K", grand.k, "margin-left:6px;")} ${badgeHtml("C", grand.c, "margin-left:2px;")}</td>
+    <td class="a4-col-total">${grand.total}</td>
+  </tr>`;
+
   return `
     <div class="a4-title">${esc(titleText)} ${isZh ? "团体运营情况" : "단체 운항 현황"}</div>
     <table class="a4-stats-table">
@@ -4400,6 +4465,7 @@ function buildStatsTableHtmlKC(data, lang){
       <tbody>${rows}</tbody>
     </table>
     <div class="a4-note">${isZh ? "* 以上预订情况仍在招募中，人数可能会有较大变动。" : "* 위 예약상황은 모객 중이므로 인원이 많이 변동될 수 있습니다."}</div>
+    ${missing ? `<div class="a4-note">${missing}</div>` : ""}
   `;
 }
 
