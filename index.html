@@ -3729,8 +3729,7 @@ function formatGroupNames(namesArray, maxCharsPerLine = 40) {
 }
 
 // 엑셀/이미지 통계가 공유하는 데이터 집계 로직
-// preSnap: 이미 조회한 schedules 스냅샷이 있으면 재사용 (연간 엑셀에서 월마다 서버를 다시 읽지 않도록)
-function computeMonthlyGroupData(year, month, preSnap){
+function computeMonthlyGroupData(year, month){
   return new Promise((resolve, reject) => {
     if(!db){ reject(new Error("데이터베이스 연결이 없습니다.")); return; }
 
@@ -3741,7 +3740,7 @@ function computeMonthlyGroupData(year, month, preSnap){
     const todayStr = `${today.getMonth() + 1}/${today.getDate()}`;
     const titleText = `${year}년 ${month}월 (${todayStr} 기준)`;
 
-    (preSnap ? Promise.resolve(preSnap) : db.collection("schedules").get()).then((querySnapshot) => {
+    db.collection("schedules").get().then((querySnapshot) => {
       let outGroups = {};
 
       querySnapshot.forEach(doc => {
@@ -3928,29 +3927,16 @@ function buildExcelFromData(data, options){
     aoa.push(["", "총 합계", outSum, "", "총 합계", inSum]);
     rowLineCounts.push(1);
 
-    // IN + OUT 합산 행
-    const grand = statsGrandTotals(data);
-    const grandRowIdx = 3 + maxRows;
-    aoa.push([`IN + OUT 총 합산 인원   한국 ${grand.k}  중국 ${grand.c}`, "", "", "", "", grand.total]);
-    rowLineCounts.push(1);
-
-    const noteRowIdx = 4 + maxRows;
+    const noteRowIdx = 3 + maxRows;
     aoa.push(["* 위 예약상황은 모객 중이므로 인원이 많이 변동될 수 있습니다.", "", "", "", "", ""]);
     rowLineCounts.push(1);
-    const missing = statsMissingNote(grand, false);
-    if (missing) {
-      aoa.push([missing, "", "", "", "", ""]);
-      rowLineCounts.push(1);
-    }
 
     const ws = XLSX.utils.aoa_to_sheet(aoa);
 
     ws['!merges'] = [
       { s: { r: 0, c: 0 }, e: { r: 0, c: 5 } },
-      { s: { r: grandRowIdx, c: 0 }, e: { r: grandRowIdx, c: 4 } },
       { s: { r: noteRowIdx, c: 0 }, e: { r: noteRowIdx, c: 5 } }
     ];
-    if (missing) ws['!merges'].push({ s: { r: noteRowIdx + 1, c: 0 }, e: { r: noteRowIdx + 1, c: 5 } });
 
     ws['!cols'] = [
       { wch: 13 }, { wch: 45 }, { wch: 10 },
@@ -3968,9 +3954,9 @@ function buildExcelFromData(data, options){
           ws[addr].s = titleStyle;
         } else if (r === 1) {
           ws[addr].s = headerStyle;
-        } else if (r === totalRowIdx || r === grandRowIdx) {
+        } else if (r === totalRowIdx) {
           ws[addr].s = totalStyle;
-        } else if (r >= noteRowIdx) {
+        } else if (r === noteRowIdx) {
           ws[addr].s = noteStyle;
         } else {
           ws[addr].s = (c === 1 || c === 4) ? leftStyle : centerStyle;
@@ -3978,9 +3964,8 @@ function buildExcelFromData(data, options){
       }
     }
 
-    const wb = options.targetWb || XLSX.utils.book_new();
+    const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, options.sheetNameOverride || "월별단체현황");
-    if (options.targetWb) return;   // 연간 파일에 탭만 추가 (저장은 호출한 쪽에서)
 
     XLSX.writeFile(wb, options.fileNameOverride || `단동훼리_${year}년${mm}월_단체운항현황.xlsx`);
   }
@@ -4018,31 +4003,7 @@ function statsDisplayName(g, i, isZh){
   return isZh ? nm.replace(/(\d+)명$/, "$1人") : nm;
 }
 
-// [월 통계 이미지/엑셀] IN+OUT 합산 인원 (표에 표시되는 날짜 기준)
-function statsGrandTotals(data){
-  const t = { total: 0, k: 0, c: 0 };
-  data.leftDates.concat(data.rightDates).forEach(d => {
-    const g = data.outGroups[d];
-    if (!g) return;
-    t.total += g.total;
-    (g.counts || []).forEach((p, i) => {
-      const o = (g.origins || [])[i];
-      if (o === "K") t.k += p; else if (o === "C") t.c += p;
-    });
-  });
-  return t;
-}
-
-// 해당 월 표에 한국/중국 단체가 전혀 없을 때 하단에 넣을 문장 (둘 다 있으면 빈 문자열)
-function statsMissingNote(t, isZh){
-  if (t.k > 0 && t.c > 0) return "";
-  if (t.k > 0) return isZh ? "* 未包含中国团体" : "* 중국 단체 미반영";
-  if (t.c > 0) return isZh ? "* 未包含韩国团体" : "* 한국 단체 미반영";
-  return isZh ? "* 未包含韩国、中国团体" : "* 한국·중국 단체 미반영";
-}
-
-// targetWb 를 넘기면 그 파일에 월 탭을 추가
-function buildMonthlyRichWorkbook(data, lang, targetWb){
+function buildMonthlyRichWorkbook(data, lang){
   const isZh = (lang === "zh");
   const { year, month, leftDates, rightDates, outGroups, maxRows } = data;
 
@@ -4120,8 +4081,8 @@ function buildMonthlyRichWorkbook(data, lang, targetWb){
     return { k, c };
   };
 
-  const wb = targetWb || new ExcelJS.Workbook();
-  const ws = wb.addWorksheet(isZh ? `${month}月` : `${month}월`);
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet(isZh ? "月度团体情况" : "월별단체현황");
   const nc = 6;
   ws.columns = [{ width: 13 }, { width: 45 }, { width: 10 }, { width: 13 }, { width: 45 }, { width: 10 }];
   ws.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
@@ -4201,19 +4162,8 @@ function buildMonthlyRichWorkbook(data, lang, targetWb){
   ws.getCell(totalRow, 6).value = inSum;
   setHeight(totalRow, 1);
 
-  // IN + OUT 합산 행
-  const grand = statsGrandTotals(data);
-  const grandRow = totalRow + 1;
-  styleRow(grandRow, { font: { bold: true, size: 12 }, fill: "FFFFE699" });
-  ws.mergeCells(grandRow, 1, grandRow, nc - 1);
-  const grandCell = sumRich(grand.k, grand.c);
-  grandCell.richText[0].text = isZh ? "IN + OUT 合计人数" : "IN + OUT 총 합산 인원";
-  ws.getCell(grandRow, 1).value = grandCell;
-  ws.getCell(grandRow, nc).value = grand.total;
-  ws.getRow(grandRow).height = 21;
-
   // 안내 문구 행
-  const noteRow = grandRow + 1;
+  const noteRow = totalRow + 1;
   styleRow(noteRow, { font: { bold: true, size: 11, color: { argb: "FFD32F2F" } } });
   ws.mergeCells(noteRow, 1, noteRow, nc);
   ws.getCell(noteRow, 1).value = isZh
@@ -4221,64 +4171,40 @@ function buildMonthlyRichWorkbook(data, lang, targetWb){
     : "* 위 예약상황은 모객 중이므로 인원이 많이 변동될 수 있습니다.";
   setHeight(noteRow, 1);
 
-  // 한국/중국 단체가 아예 없는 달: 미반영 문구 행
-  const missing = statsMissingNote(grand, isZh);
-  if (missing) {
-    const missRow = noteRow + 1;
-    styleRow(missRow, { font: { bold: true, size: 11, color: { argb: "FFD32F2F" } } });
-    ws.mergeCells(missRow, 1, missRow, nc);
-    ws.getCell(missRow, 1).value = missing;
-    setHeight(missRow, 1);
-  }
-
   return wb;
 }
 
-async function downloadYearlyExcelRich(year, months, lang){
+async function downloadMonthlyExcelRich(data, lang){
   await loadExcelJS();
-  const wb = new ExcelJS.Workbook();
-  months.forEach(data => buildMonthlyRichWorkbook(data, lang, wb));
+  const wb = buildMonthlyRichWorkbook(data, lang);
   const buf = await wb.xlsx.writeBuffer();
   const blob = new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
   a.download = (lang === "zh")
-    ? `丹东轮渡_${year}年_团体运营情况.xlsx`
-    : `단동훼리_${year}년_단체운항현황.xlsx`;
+    ? `丹东轮渡_${data.year}年${data.mm}月_团体运营情况.xlsx`
+    : `단동훼리_${data.year}년${data.mm}월_단체운항현황.xlsx`;
   document.body.appendChild(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-// 엑셀 통계 버튼 → 해당 연도 1~12월을 월별 탭으로 나눠 한 파일로 다운로드 (단체가 없는 달은 탭 생략)
-async function downloadYearlyExcel(year, lang){
-  try {
-    if (!db) throw new Error("데이터베이스 연결이 없습니다.");
-    const snap = await db.collection("schedules").get();
-    const months = [];
-    for (let m = 1; m <= 12; m++) {
-      const data = await computeMonthlyGroupData(year, m, snap);
-      if (statsGrandTotals(data).total > 0) months.push(data);
-    }
-    if (!months.length) { alert(`${year}년에 등록된 단체가 없습니다.`); return; }
-
-    try {
-      await downloadYearlyExcelRich(year, months, lang);
-    } catch(err) {
-      // 서식 라이브러리를 못 불러오면 한국어는 기존 방식(글자색 구분 없음)으로 저장
+// 엑셀 통계 버튼 → 데이터 조회 후 엑셀 다운로드까지 한번에 실행 (기존 동작 유지용)
+function downloadMonthlyExcel(year, month, lang){
+  computeMonthlyGroupData(year, month).then(data => {
+    // 한국/중국 글자색 구분이 되는 방식(ExcelJS)으로 저장. 라이브러리를 못 불러오면 한국어는 기존 방식으로 저장
+    return downloadMonthlyExcelRich(data, lang).catch(err => {
       console.error(err);
       if (lang === "zh") throw err;
       alert("엑셀 서식 라이브러리를 불러오지 못해 글자색 구분 없이 저장합니다.");
-      const wb = XLSX.utils.book_new();
-      months.forEach(data => buildExcelFromData(data, { targetWb: wb, sheetNameOverride: `${data.month}월` }));
-      XLSX.writeFile(wb, `단동훼리_${year}년_단체운항현황.xlsx`);
-    }
-  } catch(e) {
+      buildExcelFromData(data);
+    });
+  }).catch(e => {
     console.error(e);
     alert("다운로드 중 오류가 발생했습니다: " + (e && e.message ? e.message : e));
-  }
+  });
 }
 
 // computeMonthlyGroupData 결과로 A4 세로 1장용 미리보기 테이블 HTML 생성
@@ -4459,14 +4385,6 @@ function buildStatsTableHtmlKC(data, lang){
     <td class="a4-col-total">${inSum}</td>
   </tr>`;
 
-  // IN + OUT 합산 행
-  const grand = statsGrandTotals(data);
-  const missing = statsMissingNote(grand, isZh);
-  rows += `<tr style="font-weight:bold; background:#ffe699; font-size:13px;">
-    <td colspan="5" style="text-align:center;">${isZh ? "IN + OUT 合计人数" : "IN + OUT 총 합산 인원"} ${badgeHtml("K", grand.k, "margin-left:6px;")} ${badgeHtml("C", grand.c, "margin-left:2px;")}</td>
-    <td class="a4-col-total">${grand.total}</td>
-  </tr>`;
-
   return `
     <div class="a4-title">${esc(titleText)} ${isZh ? "团体运营情况" : "단체 운항 현황"}</div>
     <table class="a4-stats-table">
@@ -4482,7 +4400,6 @@ function buildStatsTableHtmlKC(data, lang){
       <tbody>${rows}</tbody>
     </table>
     <div class="a4-note">${isZh ? "* 以上预订情况仍在招募中，人数可能会有较大变动。" : "* 위 예약상황은 모객 중이므로 인원이 많이 변동될 수 있습니다."}</div>
-    ${missing ? `<div class="a4-note">${missing}</div>` : ""}
   `;
 }
 
@@ -4576,7 +4493,7 @@ function triggerMonthlyExcelDownload(lang){
   if (dropdown) dropdown.classList.remove("show");
 
   const currentDate = calendar ? calendar.view.currentStart : new Date();
-  downloadYearlyExcel(currentDate.getFullYear(), lang);
+  downloadMonthlyExcel(currentDate.getFullYear(), currentDate.getMonth() + 1, lang);
 }
 
 // "📗 통계 정리용" 버튼 → 여행사 하나당 한 줄씩, 월수금/화목일 두 열로 정리한 엑셀 다운로드
