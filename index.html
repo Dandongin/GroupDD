@@ -3729,7 +3729,8 @@ function formatGroupNames(namesArray, maxCharsPerLine = 40) {
 }
 
 // 엑셀/이미지 통계가 공유하는 데이터 집계 로직
-function computeMonthlyGroupData(year, month){
+// preSnap: 이미 조회한 schedules 스냅샷이 있으면 재사용 (연간 엑셀에서 월마다 서버를 다시 읽지 않도록)
+function computeMonthlyGroupData(year, month, preSnap){
   return new Promise((resolve, reject) => {
     if(!db){ reject(new Error("데이터베이스 연결이 없습니다.")); return; }
 
@@ -3740,7 +3741,7 @@ function computeMonthlyGroupData(year, month){
     const todayStr = `${today.getMonth() + 1}/${today.getDate()}`;
     const titleText = `${year}년 ${month}월 (${todayStr} 기준)`;
 
-    db.collection("schedules").get().then((querySnapshot) => {
+    (preSnap ? Promise.resolve(preSnap) : db.collection("schedules").get()).then((querySnapshot) => {
       let outGroups = {};
 
       querySnapshot.forEach(doc => {
@@ -3977,8 +3978,9 @@ function buildExcelFromData(data, options){
       }
     }
 
-    const wb = XLSX.utils.book_new();
+    const wb = options.targetWb || XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, options.sheetNameOverride || "월별단체현황");
+    if (options.targetWb) return;   // 연간 파일에 탭만 추가 (저장은 호출한 쪽에서)
 
     XLSX.writeFile(wb, options.fileNameOverride || `단동훼리_${year}년${mm}월_단체운항현황.xlsx`);
   }
@@ -4039,7 +4041,8 @@ function statsMissingNote(t, isZh){
   return isZh ? "* 未包含韩国、中国团体" : "* 한국·중국 단체 미반영";
 }
 
-function buildMonthlyRichWorkbook(data, lang){
+// targetWb 를 넘기면 그 파일에 월 탭을 추가
+function buildMonthlyRichWorkbook(data, lang, targetWb){
   const isZh = (lang === "zh");
   const { year, month, leftDates, rightDates, outGroups, maxRows } = data;
 
@@ -4117,8 +4120,8 @@ function buildMonthlyRichWorkbook(data, lang){
     return { k, c };
   };
 
-  const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet(isZh ? "月度团体情况" : "월별단체현황");
+  const wb = targetWb || new ExcelJS.Workbook();
+  const ws = wb.addWorksheet(isZh ? `${month}月` : `${month}월`);
   const nc = 6;
   ws.columns = [{ width: 13 }, { width: 45 }, { width: 10 }, { width: 13 }, { width: 45 }, { width: 10 }];
   ws.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
@@ -4231,37 +4234,51 @@ function buildMonthlyRichWorkbook(data, lang){
   return wb;
 }
 
-async function downloadMonthlyExcelRich(data, lang){
+async function downloadYearlyExcelRich(year, months, lang){
   await loadExcelJS();
-  const wb = buildMonthlyRichWorkbook(data, lang);
+  const wb = new ExcelJS.Workbook();
+  months.forEach(data => buildMonthlyRichWorkbook(data, lang, wb));
   const buf = await wb.xlsx.writeBuffer();
   const blob = new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
   a.download = (lang === "zh")
-    ? `丹东轮渡_${data.year}年${data.mm}月_团体运营情况.xlsx`
-    : `단동훼리_${data.year}년${data.mm}월_단체운항현황.xlsx`;
+    ? `丹东轮渡_${year}年_团体运营情况.xlsx`
+    : `단동훼리_${year}년_단체운항현황.xlsx`;
   document.body.appendChild(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-// 엑셀 통계 버튼 → 데이터 조회 후 엑셀 다운로드까지 한번에 실행 (기존 동작 유지용)
-function downloadMonthlyExcel(year, month, lang){
-  computeMonthlyGroupData(year, month).then(data => {
-    // 한국/중국 글자색 구분이 되는 방식(ExcelJS)으로 저장. 라이브러리를 못 불러오면 한국어는 기존 방식으로 저장
-    return downloadMonthlyExcelRich(data, lang).catch(err => {
+// 엑셀 통계 버튼 → 해당 연도 1~12월을 월별 탭으로 나눠 한 파일로 다운로드 (단체가 없는 달은 탭 생략)
+async function downloadYearlyExcel(year, lang){
+  try {
+    if (!db) throw new Error("데이터베이스 연결이 없습니다.");
+    const snap = await db.collection("schedules").get();
+    const months = [];
+    for (let m = 1; m <= 12; m++) {
+      const data = await computeMonthlyGroupData(year, m, snap);
+      if (statsGrandTotals(data).total > 0) months.push(data);
+    }
+    if (!months.length) { alert(`${year}년에 등록된 단체가 없습니다.`); return; }
+
+    try {
+      await downloadYearlyExcelRich(year, months, lang);
+    } catch(err) {
+      // 서식 라이브러리를 못 불러오면 한국어는 기존 방식(글자색 구분 없음)으로 저장
       console.error(err);
       if (lang === "zh") throw err;
       alert("엑셀 서식 라이브러리를 불러오지 못해 글자색 구분 없이 저장합니다.");
-      buildExcelFromData(data);
-    });
-  }).catch(e => {
+      const wb = XLSX.utils.book_new();
+      months.forEach(data => buildExcelFromData(data, { targetWb: wb, sheetNameOverride: `${data.month}월` }));
+      XLSX.writeFile(wb, `단동훼리_${year}년_단체운항현황.xlsx`);
+    }
+  } catch(e) {
     console.error(e);
     alert("다운로드 중 오류가 발생했습니다: " + (e && e.message ? e.message : e));
-  });
+  }
 }
 
 // computeMonthlyGroupData 결과로 A4 세로 1장용 미리보기 테이블 HTML 생성
@@ -4559,7 +4576,7 @@ function triggerMonthlyExcelDownload(lang){
   if (dropdown) dropdown.classList.remove("show");
 
   const currentDate = calendar ? calendar.view.currentStart : new Date();
-  downloadMonthlyExcel(currentDate.getFullYear(), currentDate.getMonth() + 1, lang);
+  downloadYearlyExcel(currentDate.getFullYear(), lang);
 }
 
 // "📗 통계 정리용" 버튼 → 여행사 하나당 한 줄씩, 월수금/화목일 두 열로 정리한 엑셀 다운로드
