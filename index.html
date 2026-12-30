@@ -4006,11 +4006,12 @@ function loadExcelJS(){
 
 // [월 통계 이미지/엑셀] 단체명 옆 라운지·식당 이용 표시
 // 한국어: (🎤) / (®️) / (🎤®️)  ,  중국어: (酒吧) / (食堂) / (酒吧, 食堂)
-function statsDisplayName(g, i, isZh){
+// 엑셀에서는 ®️ 가 작은 동그라미처럼 보여서 일반 글자 R 로 표시: (R) / (🎤R)
+function statsDisplayName(g, i, isZh, forExcel){
   let nm = g.names[i];
   const marks = [];
   if ((g.lounges || [])[i]) marks.push(isZh ? "酒吧" : "🎤");
-  if ((g.restaurants || [])[i]) marks.push(isZh ? "食堂" : "®️");
+  if ((g.restaurants || [])[i]) marks.push(isZh ? "食堂" : (forExcel ? "R" : "®️"));
   if (marks.length) {
     const tag = "(" + marks.join(isZh ? ", " : "") + ")";
     nm = /^(.*)( \d+명)$/.test(nm) ? nm.replace(/^(.*)( \d+명)$/, "$1" + tag + "$2") : nm + tag;
@@ -4083,7 +4084,7 @@ function buildMonthlyRichWorkbook(data, lang, targetWb){
       let cur = [];
       let curText = "";
       idxs.forEach(i => {
-        const nm = statsDisplayName(g, i, isZh);
+        const nm = statsDisplayName(g, i, isZh, true);
         const cand = curText ? curText + ", " + nm : nm;
         if (curText && getVisualWidth(cand) > maxChars) {
           lines.push(cur);
