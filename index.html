@@ -538,6 +538,35 @@ button.tm-btn:hover{background:#fff6b8;}
 .tm-badge{font-size:11px; padding:2px 8px; border-radius:10px; white-space:nowrap; background:#eceff3; color:#555;}
 .tm-badge.on{background:#e3f6e8; color:#1b7a36;}
 .tm-badge.wait{background:#e6f0fb; color:#1769aa;}
+/* ===== 추가 기능: 불러오기 잠금 / 변경 이력 / 기간 메모 / 여행사 검색 ===== */
+.sim-locked{opacity:.45; pointer-events:none;}
+.sim-notice{margin-top:10px; padding:10px 12px; border-radius:8px; background:#e3f2fd; color:#0d47a1; font-size:13px; font-weight:bold;}
+.sim-notice.err{background:#fff0f0; color:#b3261e;}
+.sim-notice button{margin-left:8px; padding:6px 10px; font-size:12px;}
+.team-card.team-focus{border-color:#1769aa; box-shadow:0 0 0 3px #90caf9;}
+.origin-jump{padding:3px 8px; font-size:11px; vertical-align:middle;}
+.hist-item{padding:10px 0; border-bottom:1px solid #e1e7ef;}
+.hist-head{display:flex; align-items:center; gap:8px; font-size:13px; flex-wrap:wrap;}
+.hist-head button{margin-left:auto; padding:5px 8px; font-size:12px;}
+.hist-changes{margin:6px 0; padding-left:20px; font-size:13px; line-height:1.5; word-break:break-word;}
+.memo-range-panel{padding:10px 12px; background:#fff8e1; border:1px solid #f1d98a; border-radius:8px;}
+.ag-menu{display:flex; gap:4px; padding:8px; border-bottom:1px solid #f1f5f9;}
+.stats-dropdown-content .ag-menu input{flex:1; min-width:0; width:150px; padding:7px 8px; font-size:13px; color:#333;}
+.stats-dropdown-content .ag-menu button{width:auto; padding:7px 10px; border-radius:7px; background:#1769aa; color:#fff; white-space:nowrap;}
+.ag-search{display:flex; gap:8px; margin-bottom:10px;}
+.ag-search button{white-space:nowrap;}
+.ag-chips{display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px;}
+.ag-chip{padding:4px 10px; border-radius:999px; background:#e9eef4; color:#263746; font-size:12px; white-space:normal; text-align:left;}
+.ag-chip i{font-style:normal; font-weight:normal; opacity:.75;}
+.ag-chip.on{background:#1769aa; color:#fff;}
+.ag-table th,.ag-table td{border:1px solid #d5dde8; padding:6px 4px; text-align:center;}
+.ag-table .ag-name{text-align:left; white-space:normal; word-break:break-word;}
+.ag-total{background:#e8f5e9; font-weight:bold;}
+.ag-year{margin-top:12px;}
+.ag-year summary{cursor:pointer; font-weight:bold; font-size:14px; margin-bottom:6px; color:#17324d;}
+.ag-link{color:#1769aa; text-decoration:underline; cursor:pointer;}
+.ag-plan{font-size:10px; padding:1px 5px; border-radius:8px; background:#fff3e0; color:#e65100;}
+@media (max-width: 768px){ .stats-dropdown-content .ag-menu input,.ag-search input{font-size:16px;} }
 </style>
 </head>
 <body>
@@ -551,6 +580,10 @@ button.tm-btn:hover{background:#fff6b8;}
     <div class="stats-dropdown" id="statsDropdown">
       <button type="button" style="background:#1769aa; color:white; padding:9px 15px; font-size:13px;" onclick="toggleStatsMenu(event)">📊 통계 ▾</button>
       <div class="stats-dropdown-content">
+        <div class="ag-menu">
+          <input type="search" id="agencyMenuInput" placeholder="여행사 검색" aria-label="여행사 검색" autocomplete="off" onkeydown="if(event.key==='Enter' && !event.isComposing){openAgencySearch();}">
+          <button type="button" onclick="openAgencySearch()">검색</button>
+        </div>
         <button type="button" onclick="showMonthlyStats()">📅 단체 요약 </button>
         <button type="button" onclick="showLoungeStats()">🎤 라운지 당월</button>
         <button type="button" onclick="showRidingMonthlyStats()">🚴 라이딩 당월</button>
@@ -565,6 +598,7 @@ button.tm-btn:hover{background:#fff6b8;}
         <button type="button" onclick="triggerStatsOrganizeExcelDownload()">📗 수대리 작업용</button>
         <button type="button" onclick="triggerCiqExcelDownload()">🛂 CIQ 제출용</button>
         <button type="button" onclick="showTransferMemoAdmin()">📌 메모 전달</button>
+        <button type="button" onclick="showClosureAdmin()">⛔ 휴항일 관리</button>
 
       </div>
     </div>
@@ -612,6 +646,13 @@ button.tm-btn:hover{background:#fff6b8;}
         <div class="color-picker-grid" id="colorPicker"></div>
         <input type="hidden" id="eventColor" value="#fffde7">
       </div>
+      <div id="memoRangePanel" class="memo-range-panel hidden">
+        <label style="font-weight:bold;">기간 메모 수정·삭제 <span class="small" style="font-weight:normal;">(이 기간 안의 같은 메모만 바뀌고 다른 메모는 그대로입니다)</span></label>
+        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+          <input type="date" id="memoRangeStart" style="width:auto;" aria-label="기간 시작일"> ~ <input type="date" id="memoRangeEnd" style="width:auto;" aria-label="기간 종료일">
+          <button type="button" class="danger" onclick="applyMemoRange(null)">이 기간 메모 모두 삭제</button>
+        </div>
+      </div>
       <div style="display:flex; gap:10px; margin-top:10px;">
         <button class="primary" id="memoSubmitBtn" style="background:#d32f2f;" onclick="addMemoItem()">메모 추가</button>
         <button class="secondary hidden" id="memoCancelEditBtn" type="button" onclick="cancelEditMemo()">수정 취소</button>
@@ -625,6 +666,8 @@ button.tm-btn:hover{background:#fff6b8;}
         <span>📌 선택 날짜: <span id="selectedDateText" style="color:#1769aa;"></span></span>
         <button class="secondary" style="font-size:12px; margin-left:auto;" onclick="closeSimSection()">닫기 ✕</button>
       </div>
+      <div id="simClosureNotice"></div>
+      <div id="simLoadNotice"></div>
     </div>
 
     <div id="simResult" class="hidden">
@@ -649,7 +692,7 @@ button.tm-btn:hover{background:#fff6b8;}
       </div>
     </div>
 
-    <div class="card">
+    <div class="card" id="simFormCard">
       <div style="margin-bottom:16px;">
         <button type="button" class="collapsible-toggle" onclick="toggleMasterArea()">
           <span>⚙️ 객실 및 일반 여객 설정</span>
@@ -673,7 +716,8 @@ button.tm-btn:hover{background:#fff6b8;}
       <div id="teamsContainer"></div>
       <button class="secondary" style="margin-top:8px" onclick="addTeam()">+ 단체 추가</button>
 
-      <div style="margin-top:20px; border-top:1px solid #eee; padding-top:16px; display:flex; justify-content:space-between; align-items:center;">
+      <div style="margin-top:20px; border-top:1px solid #eee; padding-top:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <button type="button" class="secondary" onclick="showScheduleHistory()">🕘 변경 이력</button>
         <button class="primary" style="font-size:15px;padding:12px 20px; margin:0 auto;" onclick="runSimulation(true)">기록 및 서버 저장</button>
         <button class="danger" onclick="deleteDateData()" style="margin-left:auto;">이 날짜 데이터 삭제</button>
       </div>
@@ -847,7 +891,10 @@ if (window.DANDONG_CN_MODE || (!db && typeof firebase === 'undefined')) {
     'body.cn-readonly [onclick*="deleteNoticeImage"],' +
     'body.cn-readonly [onclick*="showTransferMemoAdmin"],' +
     'body.cn-readonly [onclick*="tmSaveMemo"],' +
-    'body.cn-readonly [onclick*="tmDeleteMemo"]' +
+    'body.cn-readonly [onclick*="tmDeleteMemo"],' +
+    'body.cn-readonly [onclick*="showScheduleHistory"],' +
+    'body.cn-readonly [onclick*="addClosure"],' +
+    'body.cn-readonly [onclick*="removeClosure"]' +
     '{opacity:.35 !important;pointer-events:none !important;filter:grayscale(1);cursor:not-allowed;}' +
     '#cnReadonlyBadge{position:fixed;left:10px;bottom:10px;z-index:50;font-size:11px;line-height:1.4;' +
     'background:rgba(23,50,77,.88);color:#fff;padding:5px 10px;border-radius:12px;pointer-events:none;}';
@@ -870,6 +917,16 @@ let selectedDate = "";
 let calendar = null;
 let teamSeq = 0;
 let linkedReturnTeams = [];
+
+// 날짜 화면 상태 (중복 로드·동시 저장·불러오기 실패 보호용)
+const SCHED_LOOKBACK_DAYS = 60;   // 리턴 단체를 찾기 위해 거슬러 올라가는 기간
+let simLoadSeq = 0;
+let simState = "ready";
+let simBaseRev = "none";          // 화면을 열 때의 서버 저장 시각
+let simBaseData = null;
+let simSnapshot = "";
+let simSaving = false;
+let simForceSave = false;
 
 let masterRooms = {
   "6": { label: "6인실", totalRooms: 143, defaultCapPerRoom: 4, generalPeople: 100, generalCap: 3 },
@@ -2276,7 +2333,7 @@ document.addEventListener('DOMContentLoaded', function() {
             const years = [];
             for (let y = fetchInfo.start.getFullYear(); y <= fetchInfo.end.getFullYear(); y++) years.push(y);
             const results = await Promise.all(years.map(y =>
-              fetch(`https://date.nager.at/api/v3/PublicHolidays/${y}/KR`).then(r => r.json()).catch(() => [])
+              getKrHolidays(y)
             ));
             const holidays = results.flat();
             holidays.forEach(h => krHolidaySet.add(h.date));
@@ -2326,9 +2383,26 @@ document.addEventListener('DOMContentLoaded', function() {
         }
       },
       {
+        // 휴항일 표시
+        events: function(fetchInfo, successCallback) {
+          loadClosures().then(() => {
+            successCallback(Object.keys(closureMap).filter(d => ciqDow(d) !== 6).map(d => ({
+              title: `⛔ ${!closureMap[d] || closureMap[d] === "휴항" ? "휴항" : "휴항 " + closureMap[d]}`,
+              start: d,
+              allDay: true,
+              backgroundColor: '#455a64',
+              borderColor: '#263238',
+              textColor: '#ffffff',
+              order: 0
+            })));
+          });
+        }
+      },
+      {
         events: function(fetchInfo, successCallback) {
           if(!db) { successCallback([]); return; }
-          db.collection("schedules").get().then((querySnapshot) => {
+          const seq = ++calSchedSeq;
+          calRangeGet("schedules", ciqAddDays(ymdLocal(fetchInfo.start), -SCHED_LOOKBACK_DAYS), ymdLocal(fetchInfo.end)).then((querySnapshot) => {
             let dailyAll = {};
             let ridingCounts = {};
             let loungeDates = new Set();
@@ -2418,15 +2492,19 @@ document.addEventListener('DOMContentLoaded', function() {
             });
 
             successCallback(events);
-            markLoungeDates(loungeDates);
-            markRestaurantDates(restaurantDates);
+            // 달을 빠르게 넘겼을 때 이전 달의 표시가 남지 않도록 마지막 요청만 반영
+            setTimeout(() => {
+              if (seq !== calSchedSeq) return;
+              markLoungeDates(loungeDates);
+              markRestaurantDates(restaurantDates);
+            }, 0);
           }).catch(() => successCallback([]));
         }
       },
       {
         events: function(fetchInfo, successCallback) {
           if(!db) { successCallback([]); return; }
-          db.collection("custom_events").get().then((querySnapshot) => {
+          calRangeGet("custom_events", ymdLocal(fetchInfo.start), ymdLocal(fetchInfo.end)).then((querySnapshot) => {
             let events = [];
             querySnapshot.forEach((doc) => {
               const items = getMemoItemsFromDocData(doc.data());
@@ -2454,6 +2532,9 @@ document.addEventListener('DOMContentLoaded', function() {
       }
     ]
   });
+  // 저장·삭제 후 다시 그릴 때는 항상 서버에서 새로 읽음
+  const _refetchEvents = calendar.refetchEvents.bind(calendar);
+  calendar.refetchEvents = function(){ clearCalCache(); _refetchEvents(); };
   calendar.render();
 
   let touchStartX = 0;
@@ -2623,11 +2704,13 @@ function renderEventMemoList(dateStr, items){
   items.forEach(it => { eventMemoCache[it.id] = it; });
   listEl.innerHTML = items.map(item => {
     const flagEmoji = getMemoFlagEmoji(item, item.color || '#fffde7');
+    const run = memoRuns[item.id] && memoRuns[item.id].key === memoKey(item) ? memoRuns[item.id] : null;
     return `
-    <div style="display:flex; align-items:center; gap:8px; padding:6px 8px; border:1px solid #e4e8ed; border-radius:6px; margin-bottom:6px; background:#fff;">
+    <div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:6px 8px; border:1px solid #e4e8ed; border-radius:6px; margin-bottom:6px; background:#fff;">
       <span style="width:16px; height:16px; border-radius:4px; flex-shrink:0; background:${item.color || '#fffde7'}; border:1px solid #00000022;"></span>
       ${flagEmoji ? `<span style="font-size:14px;">${flagEmoji}</span>` : ''}
-      <span style="flex:1; font-size:13px; word-break:break-all;">${esc(item.title || '')}</span>
+      <span style="flex:1; min-width:100px; font-size:13px; word-break:break-all;">${esc(item.title || '')}${run ? `<span class="small" style="display:block;">기간 ${formatShortDate(run.start)} ~ ${formatShortDate(run.end)} (${run.count}일)</span>` : ''}</span>
+      ${run ? `<button type="button" class="secondary" style="padding:4px 8px; font-size:11px; background:#fff3cd;" onclick="startEditMemoRange('${dateStr}','${item.id}')">기간 수정·삭제</button>` : ''}
       <button type="button" class="secondary" style="padding:4px 8px; font-size:11px;" onclick="startEditMemo('${dateStr}','${item.id}')">수정</button>
       <button type="button" class="danger" style="padding:4px 8px; font-size:11px;" onclick="deleteMemoItem('${dateStr}','${item.id}')">삭제</button>
     </div>
@@ -2643,11 +2726,24 @@ function loadEventDataForDate(dateStr){
   document.getElementById("eventFlag").value = "";
   renderColorPicker("#fffde7");
   renderFlagPicker("");
+  memoRuns = {};
+  const seq = ++memoLoadSeq;
   renderEventMemoList(dateStr, []);
   if(db){
     db.collection("custom_events").doc(dateStr).get().then(doc => {
+      if(seq !== memoLoadSeq) return;
       const items = doc.exists ? getMemoItemsFromDocData(doc.data()) : [];
       renderEventMemoList(dateStr, items);
+      if(!items.length) return;
+      // 여러 날에 걸친 같은 메모이면 기간과 '기간 수정·삭제' 버튼 표시
+      return findMemoRuns(dateStr, items).then(runs => {
+        if(seq !== memoLoadSeq || editingMemoId) return;
+        memoRuns = runs;
+        if(Object.keys(runs).length) renderEventMemoList(dateStr, items);
+      });
+    }).catch(e => {
+      console.error(e);
+      if(seq === memoLoadSeq) document.getElementById("eventMemoList").innerHTML = `<div class="small" style="color:#b3261e;">메모를 불러오지 못했습니다. 날짜를 다시 선택해 주세요.</div>`;
     });
   }
 }
@@ -2665,6 +2761,7 @@ function addMemoItem(){
   if(!title){ alert("내용을 입력해주세요."); return; }
   if(!db) return;
 
+  if(editingMemoRange){ applyMemoRange({ title, color, flag }); return; }
   if(editingMemoId){ updateMemoItem(dateStr, title, color, flag); return; }
 
   const endStr = (document.getElementById("eventEndDate").value || "").trim();
@@ -2730,6 +2827,7 @@ function addMemoRange(startStr, endStr, title, color, flag){
 function startEditMemo(dateStr, itemId){
   const item = eventMemoCache[itemId];
   if(!item) return;
+  resetMemoRangeEdit();
   editingMemoId = itemId;
   editingMemoDate = dateStr;
 
@@ -2757,6 +2855,7 @@ function startEditMemo(dateStr, itemId){
 
 function cancelEditMemo(silent){
   const wasEditing = !!editingMemoId;
+  resetMemoRangeEdit();
   editingMemoId = null;
   editingMemoDate = null;
   const btn = document.getElementById("memoSubmitBtn");
@@ -2817,7 +2916,8 @@ function deleteMemoItem(dateStr, itemId){
   });
 }
 
-async function openDateSim(dateStr){
+async function openDateSim(dateStr, focusTeam){
+  const seq = ++simLoadSeq;      // 연달아 눌러도 마지막에 누른 날짜만 화면에 반영
   selectedDate = dateStr;
   document.getElementById("selectedDateText").innerText = dateStr;
   document.getElementById("simSection").classList.remove("hidden");
@@ -2826,62 +2926,67 @@ async function openDateSim(dateStr){
   document.getElementById("teamsContainer").innerHTML = "";
   document.getElementById("simResult").classList.add("hidden");
   linkedReturnTeams = [];
+  simBaseRev = "none";
+  simBaseData = null;
+  showClosureNotice();
 
-  if (db) {
-    try {
-      const allDocs = await db.collection("schedules").get();
-      allDocs.forEach(doc => {
-        const regDate = doc.id;
-        if (regDate !== dateStr) {
-          const data = doc.data();
-          if (data.teams && data.teams.length > 0) {
-            data.teams.forEach(t => {
-              const pattern = normalizePattern(t.pattern);
-              const defaultNights = getDefaultNightsByDate(regDate);
-              const nights = parseInt(t.nights || defaultNights, 10);
-              const retDate = getReturnDate(regDate, nights);
-              
-              if (retDate === dateStr && pattern === 'ROUND') {
-                linkedReturnTeams.push({
-                  ...t,
-                  regDate: regDate,
-                  isReturnOnTarget: true
-                });
-              }
-            });
-          }
-        }
-      });
-    } catch(e) { console.error("리턴 단체 조회 오류", e); }
-  }
-
-  if(db){
-    db.collection("schedules").doc(dateStr).get().then((doc) => {
-      if(doc.exists){
-        const data = doc.data();
-        if(data.masterRooms) masterRooms = data.masterRooms;
-        initMasterRoomsUI();
-        if(data.teams && data.teams.length > 0){
-          data.teams.forEach(t => restoreTeamUI(t));
-        } else { addTeam(); }
-        runSimulation(false);
-      } else {
-        initMasterRoomsUI();
-        addTeam();
-        runSimulation(false);
-      }
-    }).catch(() => {
-      initMasterRoomsUI();
-      addTeam();
-      runSimulation(false);
-    });
-  } else {
+  if (!db) {
+    setSimState("ready");
     initMasterRoomsUI();
     addTeam();
     runSimulation(false);
+    simSnapshot = simFormSnapshot();
+    document.getElementById("simSection").scrollIntoView({ behavior: 'smooth' });
+    return;
   }
 
-  document.getElementById("simSection").scrollIntoView({ behavior: 'smooth' });
+  setSimState("loading");
+  let doc, returnDocs;
+  try {
+    // 서버에서 확실히 읽었을 때만 입력·저장 허용 (오프라인의 빈 결과를 '데이터 없음'으로 오해하지 않도록)
+    [doc, returnDocs] = await Promise.all([
+      db.collection("schedules").doc(dateStr).get({ source: "server" }),
+      fsRangeGet("schedules", ciqAddDays(dateStr, -SCHED_LOOKBACK_DAYS), ciqAddDays(dateStr, -1), true),
+      loadClosures()
+    ]);
+  } catch(e) {
+    console.error("날짜 데이터 조회 오류", e);
+    if (seq !== simLoadSeq) return;
+    setSimState("error");
+    document.getElementById("simSection").scrollIntoView({ behavior: 'smooth' });
+    return;
+  }
+  if (seq !== simLoadSeq) return;
+
+  const returns = [];
+  returnDocs.forEach(d => {
+    const regDate = d.id;
+    (d.data().teams || []).forEach(t => {
+      const pattern = normalizePattern(t.pattern);
+      const nights = parseInt(t.nights || getDefaultNightsByDate(regDate), 10);
+      if (pattern === 'ROUND' && getReturnDate(regDate, nights) === dateStr) {
+        returns.push({ ...t, regDate: regDate, isReturnOnTarget: true });
+      }
+    });
+  });
+  linkedReturnTeams = returns;
+
+  const data = doc.exists ? doc.data() : null;
+  simBaseRev = docRev(doc);
+  simBaseData = data;
+  if (data && data.masterRooms) masterRooms = JSON.parse(JSON.stringify(data.masterRooms));
+  initMasterRoomsUI();
+  if (data && data.teams && data.teams.length > 0) {
+    data.teams.forEach(t => restoreTeamUI(t));
+  } else { addTeam(); }
+  setSimState("ready");
+  showClosureNotice();
+  runSimulation(false);
+  simSnapshot = simFormSnapshot();
+
+  if (!(focusTeam && focusTeamCard(focusTeam))) {
+    document.getElementById("simSection").scrollIntoView({ behavior: 'smooth' });
+  }
 }
 
 function closeSimSection(){ document.getElementById("simSection").classList.add("hidden"); }
@@ -3341,6 +3446,10 @@ function extractAllocations(typeDivs) {
 }
 
 function runSimulation(shouldSave = true){
+  if (shouldSave && !CN_READONLY) {
+    if (simState !== "ready") { alert("데이터를 아직 불러오지 못해 저장할 수 없습니다. 다시 불러온 뒤 저장해 주세요."); return; }
+    if (simSaving) return;   // 저장 버튼 연속 클릭 방지
+  }
   const teamCards = [...document.querySelectorAll("#teamsContainer .team-card")];
 
   let todayTeams = [];
@@ -3586,7 +3695,7 @@ function runSimulation(shouldSave = true){
       else if (restaurantTypeForTag === 'RETURN' && isReturn) restaurantTag = `<span class="tag-restaurant">®️ 식당 리턴</span>`;
 
       teamResultsHtml += `<div style="margin-bottom:16px; border-bottom:1px solid #e1e7ef; padding-bottom:12px;">
-        <h3 style="margin-bottom:4px; color:${teamNameColor};">${dowFlag} ${esc(team.name)} (${teamBoardingPeople}명) <span class="tag-pattern">${patternLabel}</span> ${loungeTag} ${restaurantTag} ${ridingTag} ${statusTag}${priceText}</h3>
+        <h3 style="margin-bottom:4px; color:${teamNameColor};">${dowFlag} ${esc(team.name)} (${teamBoardingPeople}명) <span class="tag-pattern">${patternLabel}</span> ${loungeTag} ${restaurantTag} ${ridingTag} ${statusTag}${priceText}${isReturn ? ` <button type="button" class="secondary origin-jump" data-html2canvas-ignore="true" data-date="${team.regDate}" data-team="${esc(team.name)}" onclick="gotoScheduleFromEl(this)">✏️ 원출발일(${formatShortDate(team.regDate)})에서 수정</button>` : ''}</h3>
         <div style="font-size:13px; font-weight:bold; color:#2e7d32; margin-bottom:6px;">🗓️ 여정 정보: ${team.itineraryStr || (isReturn ? `리턴일: ${formatShortDate(selectedDate)} (원출발: ${formatShortDate(team.regDate)})` : '')}</div>
         ${team.memo ? `<div class="memo-box"><b>✨📌 메모:</b> ${esc(team.memo)}</div>` : ''}`;
 
@@ -3614,59 +3723,53 @@ function runSimulation(shouldSave = true){
   document.getElementById("simResult").classList.remove("hidden");
 
   if(shouldSave && cnBlock()) return;
+  if(shouldSave) {
+    const entries = todayTeams.map(t => ({ date: selectedDate, team: t })).concat(movedTeams);
+    const tooLong = entries.filter(e => e.team.pattern === 'ROUND' && e.team.nights > SCHED_LOOKBACK_DAYS);
+    if (tooLong.length) { alert(`박수를 확인해 주세요. (최대 ${SCHED_LOOKBACK_DAYS}박)\n` + tooLong.map(e => `- ${e.team.name}: ${e.team.nights}박`).join("\n")); return; }
+    if (!confirmClosedDates(entries)) return;
+  }
   if(shouldSave && db && selectedDate){
-    const saveCurrentDate = () => db.collection("schedules").doc(selectedDate).set({
+    const saveDate = selectedDate, saveSeq = simLoadSeq;
+    const payload = {
       totalPeople: grandTotalPeople,
       groupTotalPeople: groupTotalPeople,
       teamCount: todayTeams.length,
-      masterRooms: masterRooms,
+      masterRooms: JSON.parse(JSON.stringify(masterRooms)),
       teams: todayTeams,
       updatedAt: new Date()
-    }).then(() => {
+    };
+    const formAtSave = simFormSnapshot();
+    simSaving = true;
+    saveScheduleTx(saveDate, payload, movedTeams, simForceSave).then(historyOk => {
       // 최초 저장 일시 표시 반영
       todayTeamCards.forEach((c, i) => {
         if(!c.dataset.createdAt) c.dataset.createdAt = String(todayTeams[i].createdAt);
         refreshTeamCreatedLabel(c);
       });
-      let msg = `[${selectedDate}] 일정 정보가 저장되었습니다.`;
+      let msg = `[${saveDate}] 일정 정보가 저장되었습니다.`;
       if(movedTeams.length){
         const lines = movedTeams.map(m => `- ${m.team.name} → ${m.date}`);
         msg += `\n\n출발일이 변경된 단체를 해당 날짜로 이동했습니다.\n` + lines.join("\n");
         movedTeams.forEach(m => m.card.remove());
       }
+      if(!historyOk) msg += "\n\n※ 일정은 저장되었지만 변경 이력은 남기지 못했습니다. (Firebase 보안 규칙의 schedule_history 허용 여부를 확인해 주세요)";
+      if(saveSeq === simLoadSeq){   // 저장하는 동안 다른 날짜로 옮기지 않았을 때만
+        simBaseRev = String(payload.updatedAt.getTime());
+        simBaseData = payload;
+        // 저장하는 사이에 더 입력한 내용이 있으면 '저장 안 됨' 상태 유지
+        simSnapshot = movedTeams.length ? simFormSnapshot() : formAtSave;
+      }
+      simSaving = false;
       alert(msg);
       if(calendar) calendar.refetchEvents();
-    }).catch(err => { alert("저장 실패: " + err); });
-
-    if(movedTeams.length){
-      // 이동 대상 날짜에 먼저 반영한 뒤 현재 날짜를 저장 (중간에 실패해도 단체가 사라지지 않도록)
-      moveTeamsToDates(movedTeams).then(saveCurrentDate).catch(err => { alert("날짜 이동 저장 실패: " + err); });
-    } else {
-      saveCurrentDate();
-    }
-  }
-}
-
-// 출발일이 바뀐 단체를 해당 날짜 문서의 teams 에 그대로 추가 (기존 단체·객실 설정은 유지)
-function moveTeamsToDates(moved){
-  const byDate = {};
-  moved.forEach(m => { (byDate[m.date] = byDate[m.date] || []).push(m.team); });
-  const outPeople = t => t.isSplitRoom ? (t.outAllocations || []).reduce((s, a) => s + (a.people || 0), 0) : (t.totalPeople || 0);
-  return Promise.all(Object.keys(byDate).map(dateStr => {
-    const ref = db.collection("schedules").doc(dateStr);
-    return ref.get().then(doc => {
-      const old = doc.exists ? doc.data() : {};
-      const teams = (old.teams || []).concat(byDate[dateStr]);
-      const add = byDate[dateStr].reduce((s, t) => s + outPeople(t), 0);
-      return ref.set({
-        totalPeople: (parseInt(old.totalPeople, 10) || 0) + add,
-        groupTotalPeople: (parseInt(old.groupTotalPeople, 10) || 0) + add,
-        teamCount: teams.length,
-        teams: teams,
-        updatedAt: new Date()
-      }, { merge: true });
+    }).catch(err => {
+      simSaving = false;
+      if(err && err.isConflict){ if(saveSeq === simLoadSeq) showSaveConflict(err.serverData); else alert(`[${saveDate}] 다른 곳에서 먼저 변경되어 저장하지 않았습니다. 날짜를 다시 열어 확인해 주세요.`); return; }
+      console.error(err);
+      alert("저장 실패: " + err);
     });
-  }));
+  }
 }
 
 function deleteDateData(){
@@ -3674,11 +3777,28 @@ function deleteDateData(){
   if(!selectedDate) return;
   if(confirm(`정말로 ${selectedDate} 날짜의 데이터를 삭제하시겠습니까?`)){
     if(db){
-      db.collection("schedules").doc(selectedDate).delete().then(() => {
+      if(simState !== "ready" || simSaving){ alert("데이터를 불러오거나 저장하는 중입니다. 잠시 후 다시 시도해 주세요."); return; }
+      const date = selectedDate, baseRev = simBaseRev, ref = db.collection("schedules").doc(date);
+      simSaving = true;
+      // 삭제 전에 이력을 먼저 남겨 '변경 이력'에서 복구할 수 있게 함
+      ref.get({ source: "server" }).then(doc => {
+        const rev = docRev(doc);
+        if(rev !== baseRev && !confirm("이 화면을 연 뒤에 다른 곳에서 변경된 내용이 있습니다.\n그래도 삭제하시겠습니까?")) return false;
+        const backup = doc.exists ? writeHistory([{ date, action: "delete", before: doc.data(), after: null }]) : Promise.resolve(true);
+        return backup.then(ok => {
+          if(!ok && !confirm("변경 이력을 남기지 못해 삭제하면 복구할 수 없습니다.\n그래도 삭제하시겠습니까?")) return false;
+          return db.runTransaction(async tx => {
+            if(docRev(await tx.get(ref)) !== rev) throw new Error("방금 다른 곳에서 변경되어 삭제하지 않았습니다.");
+            tx.delete(ref);
+          }).then(() => true);
+        });
+      }).then(done => {
+        simSaving = false;
+        if(!done) return;
         alert("삭제되었습니다.");
-        closeSimSection();
+        if(selectedDate === date) closeSimSection();
         if(calendar) calendar.refetchEvents();
-      });
+      }).catch(err => { simSaving = false; console.error(err); alert("삭제 실패: " + (err && err.message ? err.message : err)); });
     }
   }
 }
@@ -4648,7 +4768,8 @@ function downloadMonthlyStatsImageDirect(lang){
 // - 입항(화,목,일 출발 → 다음날 월,수,금 칸에 표기): C = 그날 최초 출국 단체 합산 / K = 그날 리턴 단체 합산
 // ============================================================
 const CIQ_BOLD_THRESHOLD = 400;          // K+C 합계가 이 값 이상이면 굵게 표시 (예시1 기준)
-const CIQ_SKIP_DATES = {                 // 운항 없음(SKIP) 처리할 날짜: { "YYYY-MM-DD": "표시할 휴일명" }
+const CIQ_SKIP_DATES = {                 // 휴항일 초기값(출항일 기준). 이후에는 통계 > '휴항일 관리'에서 등록/해제
+  "2026-09-24": "추석",
   "2026-09-25": "추석"
 };
 
@@ -4801,7 +4922,10 @@ function buildCiqExcel(data){
       }
 
       const dateStr = `${year}-${mm}-${String(dayNum).padStart(2, '0')}`;
-      const skipName = CIQ_SKIP_DATES[dateStr];
+      const prevDate = ciqAddDays(dateStr, -1);
+      const outClosed = closureMap[dateStr] !== undefined;    // 오늘 인천 출항 휴항 -> 출항 SKIP
+      const inClosed = closureMap[prevDate] !== undefined;    // 전날 단동 출항 휴항 -> 입항 SKIP
+      const skipName = (days[dateStr] && outClosed) ? (closureMap[dateStr] || "휴항") : "";
       const holName = holidays[dateStr];
       const dateColor = (skipName || holName || i === 0) ? RED : (i === 6 ? BLUE : BLACK);
       const dateLabel = skipName ? `${dayNum} ${skipName}` : (holName ? `${dayNum} ${holName}` : String(dayNum));
@@ -4823,7 +4947,7 @@ function buildCiqExcel(data){
           setS(r, c0 + 1, "", { font: { name: FONT, sz: 11 }, border: dayBorder(idx + 1, 1) });
           return;
         }
-        if (skipName) {
+        if (idx === 0 ? inClosed : outClosed) {
           setS(r, c0, `${label}: SKIP`, { font: { name: FONT, bold: true, sz: 11, color: { rgb: RED } }, alignment: baseAlign, border: dayBorder(idx + 1, 0) });
           setS(r, c0 + 1, "", { font: { name: FONT, sz: 11 }, border: dayBorder(idx + 1, 1) });
           return;
@@ -4886,12 +5010,605 @@ function triggerCiqExcelDownload(){
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth() + 1;
 
-  computeCiqData(year, month).then(data => {
+  computeCiqData(year, month).then(async data => {
+    if (!(await loadClosures()) && !confirm("최신 휴항일을 불러오지 못했습니다.\n휴항(SKIP) 표시가 정확하지 않을 수 있습니다. 계속할까요?")) return;
     buildCiqExcel(data);
   }).catch(e => {
     console.error(e);
     alert("다운로드 중 오류가 발생했습니다: " + (e && e.message ? e.message : e));
   });
+}
+
+/* ============================================================
+   [추가 기능 1] 공통: 기간 조회 / 달력 캐시
+   - 달력은 화면에 보이는 기간(+리턴 계산용 60일 전)만 읽고, 1분 동안 재사용 (저장하면 즉시 비움)
+   ============================================================ */
+function ymdLocal(d){
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+
+// 문서 ID(날짜)가 start ~ end 인 문서만 조회. fromServer=true 이면 반드시 서버 최신값 (연결이 안 되면 오류)
+function fsRangeGet(col, start, end, fromServer){
+  if (CN_READONLY) {
+    return db.collection(col).get().then(snap => {
+      const docs = snap.docs.filter(d => d.id >= start && d.id <= end);
+      return { docs, size: docs.length, empty: docs.length === 0, forEach: fn => docs.forEach(fn) };
+    });
+  }
+  const id = firebase.firestore.FieldPath.documentId();
+  const q = db.collection(col).where(id, ">=", start).where(id, "<=", end);
+  return fromServer ? q.get({ source: "server" }) : q.get();
+}
+
+const CAL_CACHE_MS = 60 * 1000;
+let calCache = {};
+let calSchedSeq = 0;
+function clearCalCache(){ calCache = {}; }
+function calRangeGet(col, start, end){
+  const key = col + "|" + start + "|" + end;
+  const c = calCache[key];
+  if (c && Date.now() - c.t < CAL_CACHE_MS) return c.p;
+  const p = fsRangeGet(col, start, end).then(snap => {
+    // 오프라인이면 빈 결과가 올 수 있으므로 보관하지 않음
+    if (snap.metadata && snap.metadata.fromCache && calCache[key] && calCache[key].p === p) delete calCache[key];
+    return snap;
+  });
+  calCache[key] = { t: Date.now(), p };
+  p.catch(() => { if (calCache[key] && calCache[key].p === p) delete calCache[key]; });
+  return p;
+}
+
+// 한국 공휴일은 연도별로 한 번만 조회
+const krHolidayCache = {};
+function getKrHolidays(y){
+  if (!krHolidayCache[y]) {
+    krHolidayCache[y] = fetch(`https://date.nager.at/api/v3/PublicHolidays/${y}/KR`).then(r => r.json())
+      .catch(() => { delete krHolidayCache[y]; return []; });
+  }
+  return krHolidayCache[y];
+}
+
+/* ============================================================
+   [추가 기능 2] 날짜 화면: 불러오기 상태 / 동시 저장 확인
+   ============================================================ */
+function docRev(snap){
+  if (!snap.exists) return "none";
+  const u = snap.data().updatedAt;
+  return String(u && u.toMillis ? u.toMillis() : 0);
+}
+
+// 'loading' | 'ready' | 'error' : ready 가 아니면 입력·저장 잠금
+function setSimState(state){
+  simState = state;
+  document.getElementById("simFormCard").classList.toggle("sim-locked", state !== "ready");
+  const el = document.getElementById("simLoadNotice");
+  if (state === "loading") {
+    el.innerHTML = `<div class="sim-notice">⏳ 이 날짜의 데이터를 불러오는 중입니다...</div>`;
+  } else if (state === "error") {
+    el.innerHTML = `<div class="sim-notice err">⚠ 데이터를 불러오지 못했습니다. 기존 데이터를 지키기 위해 입력과 저장을 잠갔습니다.
+      <button type="button" class="primary" onclick="openDateSim(selectedDate)">다시 불러오기</button></div>`;
+  } else {
+    el.innerHTML = "";
+  }
+}
+
+function simFormSnapshot(){
+  const box = document.getElementById("teamsContainer");
+  return JSON.stringify([
+    [...box.querySelectorAll("input,select,textarea")].map(e => e.type === "checkbox" ? e.checked : e.value),
+    [...box.querySelectorAll(".spn-wrap")].map(e => e.dataset.value),
+    Object.keys(masterRooms).sort().map(k => [k, String(masterRooms[k].totalRooms), String(masterRooms[k].generalPeople), String(masterRooms[k].generalCap)])
+  ]);
+}
+function simIsDirty(){
+  return !CN_READONLY && simState === "ready" && !document.getElementById("simSection").classList.contains("hidden") && simSnapshot !== simFormSnapshot();
+}
+
+// 다른 날짜로 바로 이동 (리턴 단체 수정, 여행사 검색 결과에서 사용)
+function gotoScheduleDate(dateStr, teamName){
+  if (simIsDirty() && !confirm("저장하지 않은 입력 내용이 있습니다.\n저장하지 않고 이동하시겠습니까?")) return;
+  closeStatsModal();
+  closeEventSection();
+  openDateSim(dateStr, teamName);
+}
+function gotoScheduleFromEl(el){ gotoScheduleDate(el.dataset.date, el.dataset.team); }
+
+function focusTeamCard(teamName){
+  const cards = [...document.querySelectorAll("#teamsContainer .team-card")].filter(c => c.querySelector(".teamName").value.trim() === String(teamName).trim());
+  if (!cards.length) return false;
+  cards.forEach(c => { c.classList.add("team-focus"); setTimeout(() => c.classList.remove("team-focus"), 4000); });
+  cards[0].scrollIntoView({ behavior: "smooth", block: "center" });
+  return true;
+}
+
+// 현재 날짜 저장 + 출발일이 바뀐 단체 이동을 한 번에 처리 (하나라도 실패하면 전부 취소)
+function saveScheduleTx(dateStr, payload, moved, force){
+  const col = db.collection("schedules");
+  const baseRev = simBaseRev;
+  const byDate = {};
+  moved.forEach(m => { (byDate[m.date] = byDate[m.date] || []).push(m.team); });
+  const dates = Object.keys(byDate);
+  return db.runTransaction(async tx => {
+    const cur = await tx.get(col.doc(dateStr));
+    if (!force && docRev(cur) !== baseRev) {
+      const e = new Error("conflict");
+      e.isConflict = true;
+      e.serverData = cur.exists ? cur.data() : null;
+      throw e;
+    }
+    const targets = [];
+    for (const d of dates) targets.push(await tx.get(col.doc(d)));
+
+    const logs = [{ date: dateStr, action: moved.length ? "move" : "save", before: cur.exists ? cur.data() : null, after: payload }];
+    tx.set(col.doc(dateStr), payload);
+    // 출발일이 바뀐 단체를 해당 날짜 문서의 teams 에 그대로 추가 (기존 단체·객실 설정은 유지)
+    targets.forEach((doc, i) => {
+      const old = doc.exists ? doc.data() : {};
+      const teams = (old.teams || []).concat(byDate[dates[i]]);
+      const add = byDate[dates[i]].reduce((s, t) => s + teamOutPeople(t), 0);
+      tx.set(col.doc(dates[i]), {
+        totalPeople: (parseInt(old.totalPeople, 10) || 0) + add,
+        groupTotalPeople: (parseInt(old.groupTotalPeople, 10) || 0) + add,
+        teamCount: teams.length,
+        teams: teams,
+        updatedAt: payload.updatedAt
+      }, { merge: true });
+      logs.push({ date: dates[i], action: "move", before: doc.exists ? old : null, after: { ...old, teams } });
+    });
+    return logs;
+  }).then(logs => writeHistory(logs));
+}
+
+function showSaveConflict(serverData){
+  const changes = serverData ? diffSchedule(simBaseData, serverData) : ["이 날짜의 데이터가 삭제됨"];
+  const list = changes.length ? changes.map(c => `<li>${esc(c)}</li>`).join("") : "<li>내용 차이 없이 다시 저장됨</li>";
+  openStatsModal("⚠ 저장하지 않았습니다", `
+    <p style="margin-top:0;"><b>${esc(selectedDate)}</b> 일정이 이 화면을 연 뒤에 다른 곳에서 변경되었습니다.</p>
+    <div style="font-weight:bold; font-size:13px;">다른 곳에서 바뀐 내용</div>
+    <ul class="hist-changes">${list}</ul>
+    <p style="font-size:13px; color:#5c6673; margin-bottom:0;">최신 내용을 불러오면 지금 입력한 내용은 사라지니, 필요한 내용은 먼저 메모해 두세요. 덮어쓰면 위 변경이 사라지지만 '변경 이력'에서 되돌릴 수 있습니다.</p>`,
+    `<button type="button" class="primary" onclick="closeStatsModal(); openDateSim(selectedDate)">최신 내용 불러오기</button>
+     <button type="button" class="danger" onclick="forceSaveSchedule()">내 내용으로 덮어쓰기</button>`);
+}
+function forceSaveSchedule(){
+  closeStatsModal();
+  simForceSave = true;
+  try { runSimulation(true); } finally { simForceSave = false; }
+}
+
+/* ============================================================
+   [추가 기능 3] 변경 이력 / 복구 (Firestore: schedule_history 컬렉션)
+   ============================================================ */
+const HISTORY_COL = "schedule_history";
+
+function teamOutPeople(t){
+  return t.isSplitRoom ? (t.outAllocations || []).reduce((s, a) => s + (parseInt(a.people, 10) || 0), 0) : (parseInt(t.totalPeople, 10) || 0);
+}
+
+// 두 시점의 일정 비교 -> 사람이 읽을 수 있는 변경 내용 목록
+function diffSchedule(before, after){
+  const out = [];
+  const A = ((before && before.teams) || []).slice(), B = ((after && after.teams) || []).slice();
+  const pairs = [], restB = [];
+  const take = fn => { const i = A.findIndex(fn); return i < 0 ? null : A.splice(i, 1)[0]; };
+  const later = [];
+  B.forEach(b => {
+    const a = b.createdAt ? take(x => x.createdAt === b.createdAt && x.name === b.name) : null;
+    if (a) pairs.push([a, b]); else later.push(b);
+  });
+  later.forEach(b => {
+    const a = take(x => x.name === b.name) || (b.createdAt ? take(x => x.createdAt === b.createdAt) : null);
+    if (a) pairs.push([a, b]); else restB.push(b);
+  });
+  restB.forEach(b => out.push(`${b.name} ${teamOutPeople(b)}명 추가`));
+  A.forEach(a => out.push(`${a.name} ${teamOutPeople(a)}명 제외`));
+
+  const rooms = l => (l || []).map(a => `${a.key}/${a.people}/${a.cap}`).join(",");
+  const FIELDS = [["nights", "박수"], ["price", "금액"], ["memo", "메모"]];
+  pairs.forEach(([a, b]) => {
+    if (a.name !== b.name) out.push(`단체명 ${a.name} → ${b.name}`);
+    const pa = teamOutPeople(a), pb = teamOutPeople(b);
+    if (pa !== pb) out.push(`${b.name} ${pa}명 → ${pb}명`);
+    FIELDS.forEach(([k, label]) => {
+      if (a[k] !== undefined && String(a[k] ?? "") !== String(b[k] ?? "")) out.push(`${b.name} ${label}: ${a[k] || "없음"} → ${b[k] || "없음"}`);
+    });
+    if (normalizePattern(a.pattern) !== normalizePattern(b.pattern)) out.push(`${b.name} 왕복/편도 변경`);
+    if (a.specialNote !== undefined && buildSpecialNote(parseSpecialNote(a.specialNote)) !== buildSpecialNote(parseSpecialNote(b.specialNote))) out.push(`${b.name} 특이사항 변경`);
+    if (a.origin !== undefined && (a.origin || "") !== (b.origin || "")) out.push(`${b.name} 단체 국적 변경`);
+    const roomsChanged = !!a.isSplitRoom !== !!b.isSplitRoom || rooms(a.allocations) !== rooms(b.allocations)
+      || rooms(a.outAllocations) !== rooms(b.outAllocations) || rooms(a.inAllocations) !== rooms(b.inAllocations);
+    if (roomsChanged && pa === pb) out.push(`${b.name} 객실 배정 변경`);
+  });
+
+  const ma = before && before.masterRooms, mb = after && after.masterRooms;
+  if (ma && mb) Object.keys(mb).forEach(k => {
+    const x = ma[k] || {}, y = mb[k];
+    [["totalRooms", "보유 수"], ["generalPeople", "일반 인원"], ["generalCap", "객실 당 인원"]].forEach(([f, label]) => {
+      if (String(x[f] ?? "") !== String(y[f] ?? "")) out.push(`${y.label} ${label}: ${x[f] === "" || x[f] === undefined ? "공란" : x[f]} → ${y[f] === "" ? "공란" : y[f]}`);
+    });
+  });
+  return out;
+}
+
+// 이력 저장. 실패해도 일정 저장 자체에는 영향 없음 -> 성공 여부(true/false) 반환
+function writeHistory(logs){
+  const now = Date.now();
+  const batch = db.batch();
+  let n = 0;
+  logs.forEach((l, i) => {
+    const changes = l.action === "delete" ? ["이 날짜 데이터 전체 삭제"] : diffSchedule(l.before, l.after);
+    if (!changes.length) return;   // 바뀐 내용이 없으면 남기지 않음
+    n++;
+    batch.set(db.collection(HISTORY_COL).doc(`${l.date}_${now}_${i}${Math.random().toString(36).slice(2, 6)}`),
+      { date: l.date, atMs: now, action: l.action, changes, before: l.before });
+  });
+  if (!n) return Promise.resolve(true);
+  const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 8000));
+  return Promise.race([batch.commit(), timeout]).then(() => true).catch(e => { console.error("변경 이력 저장 실패:", e); return false; });
+}
+
+let historyCache = {};
+function showScheduleHistory(){
+  if (!db || !selectedDate) return;
+  const date = selectedDate, title = `🕘 ${date} 변경 이력`;
+  openStatsModal(title, "<div style='text-align:center; padding:20px;'>불러오는 중...</div>");
+  if (CN_READONLY) { openStatsModal(title, "<div class='cs-empty'>중국 접속 모드에서는 변경 이력을 볼 수 없습니다.</div>"); return; }
+  db.collection(HISTORY_COL).where("date", "==", date).get({ source: "server" }).then(snap => {
+    if (selectedDate !== date) return;
+    historyCache = {};
+    const list = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => b.atMs - a.atMs);
+    list.forEach(h => { historyCache[h.id] = h; });
+    if (!list.length) { openStatsModal(title, "<div class='cs-empty'>저장된 변경 이력이 없습니다.<br>이 기능을 적용한 뒤의 저장부터 기록됩니다.</div>"); return; }
+    const names = { save: "저장", move: "저장 (출발일 이동)", delete: "삭제", restore: "되돌리기" };
+    const html = list.map(h => {
+      const teams = h.before ? (h.before.teams || []).map(t => `${t.name} ${teamOutPeople(t)}명`).join(", ") : "";
+      return `<div class="hist-item">
+        <div class="hist-head"><b>${esc(fmtCreatedAt(h.atMs))}</b><span class="tm-badge ${h.action === "delete" ? "" : "on"}">${names[h.action] || esc(h.action)}</span>
+          ${h.before ? `<button type="button" class="secondary" onclick="restoreSchedule('${esc(h.id)}')">이 변경 전으로 되돌리기</button>` : `<span class="small" style="margin-left:auto;">최초 등록</span>`}</div>
+        <ul class="hist-changes">${(h.changes || []).map(c => `<li>${esc(c)}</li>`).join("")}</ul>
+        ${h.before ? `<div class="small">변경 전: ${esc(teams || "단체 없음")}</div>` : ""}
+      </div>`;
+    }).join("");
+    openStatsModal(title, `<div style="max-height:60vh; overflow-y:auto;">${html}</div>`);
+  }).catch(e => {
+    console.error(e);
+    openStatsModal(title, `<div style="color:#b3261e; text-align:center;">변경 이력을 불러오지 못했습니다.${e && e.code === "permission-denied" ? "<br>Firebase 보안 규칙에서 schedule_history 컬렉션을 허용해야 합니다." : ""}</div>`);
+  });
+}
+
+function restoreSchedule(histId){
+  if (cnBlock()) return;
+  const h = historyCache[histId];
+  if (!h || !h.before) return;
+  let msg = `${h.date} 일정을 ${fmtCreatedAt(h.atMs)} 변경 전 상태로 되돌리시겠습니까?\n(현재 내용도 이력에 남아 다시 되돌릴 수 있습니다)`;
+  if (h.action === "move") msg += "\n\n⚠ 출발일 이동이 포함된 변경입니다. 이동한 반대쪽 날짜는 자동으로 바뀌지 않으니, 같은 단체가 중복되거나 빠지지 않았는지 꼭 확인해 주세요.";
+  if (!confirm(msg)) return;
+  const ref = db.collection("schedules").doc(h.date);
+  db.runTransaction(async tx => {
+    const cur = await tx.get(ref);
+    const data = { ...h.before, updatedAt: new Date() };
+    tx.set(ref, data);
+    return [{ date: h.date, action: "restore", before: cur.exists ? cur.data() : null, after: data }];
+  }).then(writeHistory).then(() => {
+    closeStatsModal();
+    if (calendar) calendar.refetchEvents();
+    alert(`${h.date} 일정을 되돌렸습니다.`);
+    openDateSim(h.date);
+  }).catch(err => alert("되돌리기 실패: " + err));
+}
+
+/* ============================================================
+   [추가 기능 4] 휴항일 관리 (Firestore: settings/closures) - 출항일 기준
+   ============================================================ */
+const CLOSURE_DOC = "closures";
+let closureMap = { ...CIQ_SKIP_DATES };   // { "YYYY-MM-DD"(출항일): "휴항 사유" }
+
+function closuresFromDoc(doc){ return doc.exists ? (doc.data().days || {}) : { ...CIQ_SKIP_DATES }; }
+function loadClosures(){
+  if (!db) return Promise.resolve(false);
+  return db.collection("settings").doc(CLOSURE_DOC).get()
+    .then(doc => { closureMap = closuresFromDoc(doc); return true; })
+    .catch(e => { console.warn("휴항일 조회 실패:", e); return false; });
+}
+
+function closureLabel(dateStr){
+  const w = ciqDow(dateStr);
+  const port = (w === 1 || w === 3 || w === 5) ? "인천 출항" : (w === 6 ? "운항 없음" : "단동 출항");
+  return `${formatDateMDShort(dateStr)} ${port}`;
+}
+
+function showClosureAdmin(){
+  if (!db) { alert("데이터베이스 연결이 없습니다."); return; }
+  openStatsModal("⛔ 휴항일 관리", "<div style='text-align:center; padding:20px;'>불러오는 중...</div>");
+  loadClosures().then(ok => {
+    if (!ok) { openStatsModal("⛔ 휴항일 관리", "<div style='color:#b3261e; text-align:center;'>휴항일을 불러오지 못했습니다. 잠시 후 다시 열어 주세요.</div>"); return; }
+    renderClosureAdmin();
+  });
+}
+
+function closureGroups(){
+  const groups = [];
+  Object.keys(closureMap).sort().forEach(d => {
+    const g = groups[groups.length - 1];
+    if (g && g.name === closureMap[d] && ciqAddDays(g.end, 1) === d) g.end = d;
+    else groups.push({ start: d, end: d, name: closureMap[d] });
+  });
+  return groups;
+}
+
+function renderClosureAdmin(){
+  const today = ymdLocal(new Date());
+  const rows = closureGroups().map(g => {
+    const days = [];
+    for (let d = g.start; d <= g.end; d = ciqAddDays(d, 1)) if (ciqDow(d) !== 6) days.push(closureLabel(d));
+    const period = g.start === g.end ? g.start : `${g.start} ~ ${g.end}`;
+    return `<div class="tm-admin-item"${g.end < today ? ' style="opacity:.55;"' : ""}>
+      <div class="tm-ai-main"><div class="tm-ai-title">⛔ ${esc(g.name || "휴항")}</div>
+        <div class="tm-ai-sub">${period}</div><div class="tm-ai-sub">${days.length > 7 ? `${days[0]} 등 ${days.length}항차` : days.join(" · ")}</div></div>
+      <button type="button" class="danger" style="padding:4px 8px; font-size:12px;" onclick="removeClosure('${g.start}','${g.end}')">해제</button></div>`;
+  }).join("");
+  openStatsModal("⛔ 휴항일 관리", `
+    <div class="tm-form">
+      <div class="small">※ <b>출항일 기준</b>으로 등록합니다. 월·수·금은 인천 출항, 화·목·일은 단동 출항(다음 날 인천 입항)입니다.<br>
+        예) 금요일 입항과 출항을 모두 쉬면 목요일과 금요일을 함께 등록하세요.</div>
+      <div class="tm-date-row">
+        <div><label class="tm-lb">시작일</label><input type="date" id="clStart" class="tm-in" value="${selectedDate || today}"></div>
+        <div><label class="tm-lb">종료일</label><input type="date" id="clEnd" class="tm-in" value="${selectedDate || today}"></div>
+      </div>
+      <div><label class="tm-lb">휴항 사유</label><input type="text" id="clName" class="tm-in" maxlength="20" placeholder="예: 추석, 선박 점검"></div>
+      <div style="display:flex; gap:8px;">
+        <button type="button" class="primary" onclick="addClosure()">이 기간 휴항 등록</button>
+        <button type="button" class="secondary" onclick="removeClosure(document.getElementById('clStart').value, document.getElementById('clEnd').value)">이 기간 휴항 해제</button>
+      </div>
+      <div class="tm-admin-list"><label class="tm-lb">등록된 휴항일</label>${rows || '<div class="small">등록된 휴항일이 없습니다.</div>'}</div>
+    </div>`);
+}
+
+function closureDates(start, end){
+  if (!start || !end) { alert("시작일과 종료일을 선택해 주세요."); return null; }
+  if (end < start) { alert("종료일은 시작일보다 같거나 늦어야 합니다."); return null; }
+  const dates = [];
+  for (let d = start; d <= end; d = ciqAddDays(d, 1)) {
+    dates.push(d);
+    if (dates.length > 366) { alert("기간은 최대 366일까지 선택할 수 있습니다."); return null; }
+  }
+  return dates;
+}
+
+// 저장 직전에 서버 최신값을 다시 읽어 반영 (동시에 등록해도 서로 지워지지 않음)
+function updateClosures(mutate){
+  const ref = db.collection("settings").doc(CLOSURE_DOC);
+  return db.runTransaction(async tx => {
+    const days = { ...closuresFromDoc(await tx.get(ref)) };
+    mutate(days);
+    tx.set(ref, { days, updatedAt: new Date() });
+    return days;
+  }).then(days => {
+    closureMap = days;
+    renderClosureAdmin();
+    showClosureNotice();
+    if (calendar) calendar.refetchEvents();
+  }).catch(e => { console.error(e); alert("휴항일 저장에 실패했습니다: " + e); });
+}
+
+function addClosure(){
+  if (cnBlock()) return;
+  const start = document.getElementById("clStart").value, end = document.getElementById("clEnd").value;
+  const name = document.getElementById("clName").value.trim() || "휴항";
+  const dates = closureDates(start, end);
+  if (!dates) return;
+  // 이미 등록된 단체가 있으면 먼저 알려줌
+  fsRangeGet("schedules", ciqAddDays(start, -SCHED_LOOKBACK_DAYS), end, true).then(snap => {
+    const hit = [];
+    snap.forEach(doc => (doc.data().teams || []).forEach(t => {
+      if (doc.id >= start) hit.push(`- ${doc.id} 출발 ${t.name}`);
+      else if (normalizePattern(t.pattern) === "ROUND") {
+        const ret = getReturnDate(doc.id, parseInt(t.nights || getDefaultNightsByDate(doc.id), 10));
+        if (ret >= start && ret <= end) hit.push(`- ${ret} 리턴 ${t.name} (${doc.id} 출발)`);
+      }
+    }));
+    let msg = `${start === end ? start : `${start} ~ ${end}`} '${name}' 휴항을 등록하시겠습니까?`;
+    if (hit.length) msg += `\n\n⚠ 이 기간에 이미 등록된 단체 ${hit.length}건이 있습니다. (단체 데이터는 그대로 유지됩니다)\n${hit.slice(0, 10).join("\n")}${hit.length > 10 ? `\n외 ${hit.length - 10}건` : ""}`;
+    if (!confirm(msg)) return;
+    return updateClosures(days => dates.forEach(d => { days[d] = name; }));
+  }).catch(e => { console.error(e); alert("서버에서 단체 일정을 확인하지 못해 등록하지 않았습니다. 잠시 후 다시 시도해 주세요."); });
+}
+
+function removeClosure(start, end){
+  if (cnBlock()) return;
+  const dates = closureDates(start, end);
+  if (!dates) return;
+  if (!dates.some(d => closureMap[d] !== undefined)) { alert("이 기간에 등록된 휴항일이 없습니다."); return; }
+  if (!confirm(`${start === end ? start : `${start} ~ ${end}`} 휴항을 해제하시겠습니까?`)) return;
+  updateClosures(days => dates.forEach(d => { delete days[d]; }));
+}
+
+function showClosureNotice(){
+  const el = document.getElementById("simClosureNotice");
+  const name = closureMap[selectedDate];
+  el.innerHTML = name === undefined ? "" : `<div class="sim-notice err">⛔ 휴항일입니다 (${esc(name || "휴항")}) · ${closureLabel(selectedDate)}</div>`;
+}
+
+// 저장하려는 단체의 출발일·리턴일이 휴항일이면 확인. entries: [{ date, team }]
+function confirmClosedDates(entries){
+  const hit = [];
+  entries.forEach(({ date, team }) => {
+    if (closureMap[date] !== undefined) hit.push(`- ${team.name}: 출발일 ${date} (${closureMap[date] || "휴항"})`);
+    if (team.pattern === "ROUND" && closureMap[team.returnDate] !== undefined) hit.push(`- ${team.name}: 리턴일 ${team.returnDate} (${closureMap[team.returnDate] || "휴항"})`);
+  });
+  return !hit.length || confirm(`⛔ 휴항일에 걸리는 단체가 있습니다.\n${hit.join("\n")}\n\n그래도 저장하시겠습니까?`);
+}
+
+/* ============================================================
+   [추가 기능 5] 기간 메모 한 번에 수정·삭제
+   - 내용·색상·국기가 같은 메모가 연속된 날짜에 있으면 하나의 '기간 메모'로 인식 (예전에 등록한 메모도 적용)
+   ============================================================ */
+let memoLoadSeq = 0;
+let memoRuns = {};              // { 메모 id: { key, start, end, count } }
+let editingMemoRange = null;    // { key } : 기간 수정 중일 때만
+
+function memoKey(item){
+  const color = item.color || "#fffde7";
+  return JSON.stringify([item.title || "", color, getMemoFlagEmoji(item, color)]);
+}
+
+function findMemoRuns(dateStr, items, span = 31){
+  return fsRangeGet("custom_events", ciqAddDays(dateStr, -span), ciqAddDays(dateStr, span)).then(snap => {
+    const byDate = {};
+    snap.forEach(doc => { byDate[doc.id] = new Set(getMemoItemsFromDocData(doc.data()).map(memoKey)); });
+    const runs = {};
+    let hitEdge = false;
+    items.forEach(item => {
+      const key = memoKey(item);
+      const has = d => !!byDate[d] && byDate[d].has(key);
+      let start = dateStr, end = dateStr, count = 1;
+      while (has(ciqAddDays(start, -1))) { start = ciqAddDays(start, -1); count++; }
+      while (has(ciqAddDays(end, 1))) { end = ciqAddDays(end, 1); count++; }
+      if (start === ciqAddDays(dateStr, -span) || end === ciqAddDays(dateStr, span)) hitEdge = true;
+      if (count > 1) runs[item.id] = { key, start, end, count };
+    });
+    return (hitEdge && span < 366) ? findMemoRuns(dateStr, items, 366) : runs;
+  });
+}
+
+function resetMemoRangeEdit(){
+  editingMemoRange = null;
+  const p = document.getElementById("memoRangePanel");
+  if (p) p.classList.add("hidden");
+}
+
+function startEditMemoRange(dateStr, itemId){
+  const run = memoRuns[itemId];
+  if (!run) return;
+  startEditMemo(dateStr, itemId);
+  editingMemoRange = { key: run.key };
+  document.getElementById("memoRangeStart").value = run.start;
+  document.getElementById("memoRangeEnd").value = run.end;
+  document.getElementById("memoRangePanel").classList.remove("hidden");
+  document.getElementById("memoSubmitBtn").textContent = "기간 전체 수정 저장";
+}
+
+// newValue 가 있으면 수정, null 이면 삭제
+function applyMemoRange(newValue){
+  if (cnBlock() || !db || !editingMemoRange) return;
+  const key = editingMemoRange.key;
+  const start = document.getElementById("memoRangeStart").value, end = document.getElementById("memoRangeEnd").value;
+  if (!closureDates(start, end)) return;
+  const viewDate = document.getElementById("eventDate").value;
+  fsRangeGet("custom_events", start, end, true).then(snap => {
+    const ids = [];
+    snap.forEach(doc => { if (getMemoItemsFromDocData(doc.data()).some(it => memoKey(it) === key)) ids.push(doc.id); });
+    if (!ids.length) { alert("이 기간에 같은 메모가 없습니다."); return; }
+    if (!confirm(`${start} ~ ${end} 중 같은 메모가 있는 ${ids.length}일을 모두 ${newValue ? "수정" : "삭제"}하시겠습니까?`)) return;
+    const refs = ids.map(id => db.collection("custom_events").doc(id));
+    return db.runTransaction(async tx => {
+      const docs = await Promise.all(refs.map(r => tx.get(r)));
+      docs.forEach((doc, i) => {
+        if (!doc.exists) return;
+        const items = getMemoItemsFromDocData(doc.data());
+        const next = newValue ? items.map(it => memoKey(it) === key ? { ...it, ...newValue } : it) : items.filter(it => memoKey(it) !== key);
+        if (next.length) tx.set(refs[i], { items: next, updatedAt: new Date() });
+        else tx.delete(refs[i]);
+      });
+    }).then(() => {
+      cancelEditMemo();
+      loadEventDataForDate(viewDate);
+      if (calendar) calendar.refetchEvents();
+      alert(`${ids.length}일의 메모를 ${newValue ? "수정" : "삭제"}했습니다.`);
+    });
+  }).catch(e => { console.error(e); alert("기간 메모 처리 중 오류가 발생했습니다. 변경된 내용은 없습니다."); });
+}
+
+/* ============================================================
+   [추가 기능 6] 여행사 검색: 연도별 날짜별 인원 / 전체 인원 (출발일 기준 편도 인원)
+   ============================================================ */
+let agencyRows = null;      // [{ date, ret, name, people, origin }]
+let agencyPick = null;      // 특정 단체명만 보기
+let agencyLoadSeq = 0;
+
+function agencyNorm(s){ return String(s || "").normalize("NFC").toLowerCase().replace(/\s+/g, ""); }
+
+function openAgencySearch(){
+  if (!db) { alert("데이터베이스 연결이 없습니다."); return; }
+  const q = document.getElementById("agencyMenuInput").value.trim();
+  document.getElementById("agencyMenuInput").value = "";
+  document.getElementById("agencyMenuInput").blur();
+  agencyPick = null;
+  agencyRows = null;
+  openStatsModal("🔎 여행사 검색 (편도 기준)", `<div>
+    <div class="ag-search"><input type="search" id="agencyInput" placeholder="여행사 이름 전체 또는 일부" autocomplete="off"
+      value="${esc(q)}" oninput="agencyPick=null; renderAgencyResult()"><button type="button" class="primary" onclick="renderAgencyResult()">검색</button></div>
+    <div id="agencyResult" style="max-height:58vh; overflow-y:auto;"></div></div>`,
+    `<button type="button" class="success" onclick="downloadAgencyImage()" style="margin-right:auto;">📸 이미지 다운로드</button>`);
+  renderAgencyResult();
+  if (!q) document.getElementById("agencyInput").focus();
+  const seq = ++agencyLoadSeq;
+  db.collection("schedules").get().then(snap => {
+    if (seq !== agencyLoadSeq) return;
+    const rows = [];
+    snap.forEach(doc => (doc.data().teams || []).forEach(t => {
+      const round = normalizePattern(t.pattern) === "ROUND";
+      rows.push({ date: doc.id, name: t.name || "", people: teamOutPeople(t), origin: getTeamOrigin(t, doc.id),
+        ret: round ? getReturnDate(doc.id, parseInt(t.nights || getDefaultNightsByDate(doc.id), 10)) : "" });
+    }));
+    agencyRows = rows.sort((a, b) => a.date.localeCompare(b.date));
+    renderAgencyResult();
+  }).catch(e => {
+    console.error(e);
+    const box = document.getElementById("agencyResult");
+    if (box) box.innerHTML = "<div style='color:#b3261e; text-align:center; padding:16px;'>데이터를 불러오지 못했습니다.</div>";
+  });
+}
+
+function pickAgency(el){
+  agencyPick = agencyPick === el.dataset.name ? null : el.dataset.name;
+  renderAgencyResult();
+}
+
+function renderAgencyResult(){
+  const box = document.getElementById("agencyResult");
+  if (!box) return;
+  const q = agencyNorm(document.getElementById("agencyInput").value);
+  if (!q) { box.innerHTML = "<div class='cs-empty'>여행사 이름을 입력해 주세요.</div>"; return; }
+  if (!agencyRows) { box.innerHTML = "<div class='cs-empty'>데이터를 불러오는 중...</div>"; return; }
+  const all = agencyRows.filter(r => agencyNorm(r.name).includes(q));
+  if (!all.length) { box.innerHTML = "<div class='cs-empty'>검색된 단체가 없습니다.</div>"; return; }
+
+  const today = ymdLocal(new Date());
+  const names = {};
+  all.forEach(r => { const n = names[r.name] || (names[r.name] = { p: 0, t: 0 }); n.p += r.people; n.t++; });
+  const nameList = Object.keys(names).sort((a, b) => names[b].p - names[a].p);
+  const rows = agencyPick === null ? all : all.filter(r => r.name === agencyPick);
+
+  const sum = l => l.reduce((s, r) => s + r.people, 0);
+  const cell = l => {
+    const plan = l.filter(r => r.date > today);
+    return `<td><b>${sum(l).toLocaleString()}명</b></td><td>${l.length}팀</td><td>${plan.length ? `${sum(plan).toLocaleString()}명 (${plan.length}팀)` : "-"}</td>`;
+  };
+  const years = [...new Set(rows.map(r => r.date.slice(0, 4)))].sort().reverse();
+  const chips = nameList.length < 2 ? "" : `<div class="ag-chips">${nameList.map(n =>
+    `<button type="button" class="ag-chip${n === agencyPick ? " on" : ""}" data-name="${esc(n)}" onclick="pickAgency(this)">${esc(n)} <i>${names[n].p.toLocaleString()}명</i></button>`).join("")}</div>`;
+
+  const detail = years.map(y => {
+    const l = rows.filter(r => r.date.startsWith(y));
+    return `<details open class="ag-year"><summary>${y}년 · ${sum(l).toLocaleString()}명 (${l.length}팀)</summary>
+      <table class="ag-table"><thead><tr><th>출발일</th><th>리턴일</th><th>단체명</th><th>인원</th></tr></thead><tbody>${l.map(r => `<tr>
+        <td><span class="ag-link" title="이 날짜 열기" data-date="${r.date}" data-team="${esc(r.name)}" onclick="gotoScheduleFromEl(this)">${formatDateMDShort(r.date)}</span>${r.date > today ? ' <span class="ag-plan">예정</span>' : ""}</td>
+        <td>${r.ret ? formatDateMDShort(r.ret) : "편도"}</td>
+        <td class="ag-name">${r.origin === "C" ? "🇨🇳" : r.origin === "K" ? "🇰🇷" : ""} ${esc(r.name)}</td>
+        <td><b>${r.people.toLocaleString()}명</b></td></tr>`).join("")}</tbody></table></details>`;
+  }).join("");
+
+  box.innerHTML = `${chips}
+    <table class="ag-table ag-sum"><thead><tr><th>년도</th><th>인원</th><th>팀 수</th><th>그중 예정</th></tr></thead>
+      <tbody><tr class="ag-total"><td>전체</td>${cell(rows)}</tr>${years.map(y => `<tr><td>${y}년</td>${cell(rows.filter(r => r.date.startsWith(y)))}</tr>`).join("")}</tbody></table>
+    ${detail}`;
+}
+
+function downloadAgencyImage(){
+  const word = agencyPick !== null ? agencyPick : document.getElementById("agencyInput").value.trim();
+  if (!word || !document.querySelector("#agencyResult .ag-sum")) { alert("먼저 여행사를 검색해 주세요."); return; }
+  downloadStatsTableImage(`${esc(word)} 연도별 인원 (편도 기준)`, `여행사_${word.replace(/[\\/:*?"<>|]/g, "_")}`);
 }
 
 function downloadResultImage(){
